@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tridot — VS Code extension MVP</title>
+<style>
+:root{--bg:#1f1f1f;--side:#181818;--line:#2b2b2b;--fg:#cccccc;--dim:#8b949e;--blue:#0078d4;--hover:#2a2d2e;--sel:#37373d;--pass:#3fb950;--fail:#f85149;--none:#6e7681;
+--mono:Consolas,Menlo,Monaco,'DejaVu Sans Mono',monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--side);color:var(--fg);font:13px/1.4 'Segoe WPC','Segoe UI',system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:35px minmax(0,1fr) 22px;grid-template-columns:minmax(0,1fr);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:1px solid var(--blue);outline-offset:-1px}
+.title{display:grid;grid-template-columns:1fr minmax(0,440px) 1fr;align-items:center;border-bottom:1px solid var(--line);padding:0 12px;gap:12px}
+.menu{display:flex;gap:16px;white-space:nowrap;overflow:hidden}
+.command{border:1px solid #3c3c3c;background:#222;border-radius:6px;text-align:center;padding:2px;color:var(--dim)}
+.body{display:grid;grid-template-columns:48px 280px minmax(0,1fr) 290px;min-height:0}
+.body.noside{grid-template-columns:48px 0 minmax(0,1fr) 290px}
+.body.noinsp{grid-template-columns:48px 280px minmax(0,1fr) 0}
+.body.noside.noinsp{grid-template-columns:48px 0 minmax(0,1fr) 0}
+.activity{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center}
+.activity button{width:48px;height:48px;display:grid;place-items:center;color:#868686;border-left:2px solid transparent}
+.activity button[aria-pressed=true]{color:#fff;border-left-color:var(--blue)}
+.activity svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5}
+aside{min-width:0;overflow:auto;border-right:1px solid var(--line)}
+aside.insp{border:0;border-left:1px solid var(--line)}
+.vtitle{display:flex;align-items:center;height:35px;padding:0 8px 0 20px;font-size:11px;color:#ccc}
+.vtitle span{flex:1}
+.icon{width:24px;height:22px;border-radius:4px;font-size:16px;line-height:20px}
+.icon:hover{background:#313131}
+.section{height:22px;display:flex;align-items:center;gap:4px;padding:0 6px;font-weight:700;font-size:11px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:6px;height:22px;width:100%;text-align:left;padding-right:12px;white-space:nowrap}
+.row:hover{background:var(--hover)} .row.sel{background:var(--sel);color:#fff}
+.tw{width:16px;text-align:center;color:var(--dim);flex:none}
+.name{flex:1;overflow:hidden;text-overflow:ellipsis}
+.fi{width:18px;flex:none;font:700 10px var(--mono);text-align:center}
+.js{color:#e5c07b}.md{color:#519aba}.cls{color:#ee9d28}.mth{color:#b180d7}
+.newin{flex:1;background:#313131;border:1px solid var(--blue);height:20px;padding:0 4px;min-width:0}
+.dots{display:inline-flex;gap:4px;flex:none}
+.d{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--none);display:inline-block;flex:none}
+.d.pass{background:var(--pass);border-color:var(--pass)}
+.d.fail{background:var(--fail);border-color:var(--fail);border-radius:2px}
+.goal{padding:6px 20px 14px}
+.goal p{margin:0 0 6px}
+.goal div{display:flex;gap:8px;align-items:center;color:var(--dim);padding:2px 0}
+
+.center{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:35px 22px minmax(80px,1fr) 32px 230px;min-width:0;min-height:0;background:var(--bg)}
+.tabs{display:flex;background:var(--side);overflow-x:auto;overflow-y:hidden}
+.tab{display:flex;align-items:center;gap:7px;padding:0 6px 0 12px;border-right:1px solid var(--line);border-top:1px solid transparent;color:#9d9d9d;white-space:nowrap}
+.tab.on{background:var(--bg);color:#fff;border-top-color:var(--blue)}
+.tab button{height:100%}
+.crumbs{padding:2px 16px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.editor{display:grid;grid-template-columns:92px minmax(0,1fr);min-height:0;font:14px/20px var(--mono)}
+.editor.empty{display:grid;grid-template-columns:1fr;place-items:center;font:14px system-ui;color:var(--dim)}
+.gutter{overflow:hidden;position:relative}
+.gl{height:20px;display:grid;grid-template-columns:44px 40px;gap:4px;align-items:center}
+.gl b{font-weight:400;color:#6e7681;text-align:right} .gl.cur b{color:#ccc}
+.gl .dots{gap:3px} .gl .d{width:8px;height:8px}
+.code{position:relative;min-width:0}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:0 12px 40px 4px;font:inherit;white-space:pre;tab-size:2;letter-spacing:0;font-variant-ligatures:none}
+.code pre{overflow:hidden;pointer-events:none;color:#d4d4d4}
+.code textarea{background:transparent;color:transparent;caret-color:#fff;border:0;outline:0;resize:none;overflow:auto}
+.code textarea::selection{background:rgba(38,79,120,.7)}
+.ln{display:block;height:20px;min-width:max-content}
+.ln.cur{box-shadow:inset 0 1px #303030,inset 0 -1px #303030}
+.ghost{color:#7d7d7d;font-style:italic}
+.k{color:#569cd6}.c{color:#c586c0}.s{color:#ce9178}.n{color:#b5cea8}.f{color:#dcdcaa}.t{color:#4ec9b0}.v{color:#9cdcfe}.m{color:#6a9955}
+
+.panel{border-top:1px solid var(--line);background:var(--side);display:grid;grid-template-rows:35px minmax(0,1fr);min-height:0}
+.ptabs{display:flex;gap:22px;padding:0 16px;overflow-x:auto;min-width:0}
+.panel{grid-template-columns:minmax(0,1fr)}
+.ptabs button{font-size:11px;color:#9d9d9d;border-bottom:1px solid transparent}
+.ptabs button.on{color:#fff;border-bottom-color:var(--blue)}
+.pbody{overflow:auto;padding:4px 16px 14px}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:3px 14px 3px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}
+th{color:var(--dim)}
+td code{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.ok{color:var(--pass)} .bad{color:var(--fail)} .dim{color:var(--dim)}
+.link{color:#4daafc}
+.insp .pad{padding:0 16px 16px}
+.insp h4{margin:4px 0 2px;font:600 14px var(--mono);overflow-wrap:anywhere}
+.check{display:grid;grid-template-columns:20px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}
+.check .d{margin-top:4px}
+.check p{margin:0;color:var(--dim)}
+.btn{display:block;width:100%;background:var(--blue);color:#fff;padding:5px 10px;border-radius:2px;margin-top:10px;text-align:center}
+.btn:disabled{opacity:.45;cursor:default}
+.field{width:100%;background:#313131;border:1px solid #3c3c3c;padding:4px 6px;margin:3px 0 6px;border-radius:2px}
+.status{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden}
+.presence{align-self:stretch;padding:0 10px;margin-left:-10px;display:flex;align-items:center;background:#313131}
+body.engaged .presence{background:var(--blue);color:#fff}
+.spacer{flex:1}
+
+/* ---------- inspector: skills, rules, scope ---------- */
+.sec{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:15px 0 4px;padding-top:10px;border-top:1px solid var(--line);font:700 10px/1 system-ui;letter-spacing:.09em;color:#9d9d9d}
+.sec .icon{font-size:14px;width:20px;height:18px;line-height:16px}
+.chk{display:grid;grid-template-columns:15px minmax(0,1fr) auto;gap:7px;align-items:start;padding:4px 0;cursor:pointer;color:var(--fg);font-size:12px}
+.chk input{width:13px;height:13px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer;flex:none}
+.chk span{overflow-wrap:anywhere}
+.tag{font:600 9px/1.5 var(--mono);color:var(--dim);border:1px solid #3c3c3c;border-radius:8px;padding:0 5px;margin-top:1px;white-space:nowrap}
+.rulescroll{max-height:104px;overflow:auto;border:1px solid var(--line);border-radius:3px;background:#1b1b1b;padding:7px 9px}
+.rulescroll p{margin:0 0 7px;font-size:12px;color:#bdbdbd;overflow-wrap:anywhere}
+.rulescroll p:last-child{margin-bottom:0}
+.rulescroll b{color:#7d8590;font-family:var(--mono);font-size:10px;margin-right:5px}
+.chips{display:flex;gap:4px;margin:2px 0 6px}
+.chip{font-size:11px;padding:2px 9px;border:1px solid #3c3c3c;border-radius:10px;color:var(--dim)}
+.chip:hover{color:#fff;border-color:#555}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.addrow{display:flex;gap:4px;margin-top:6px}
+.addrow[hidden]{display:none}
+.addrow .field{margin:0;height:24px;min-width:0}
+.btn.sm{width:auto;margin:0;padding:3px 10px;font-size:11px;flex:none}
+.note{border-left:2px solid var(--blue);background:#1b1b1b;padding:6px 9px;margin:0 0 10px;font-size:12px;color:#cfcfcf;border-radius:0 3px 3px 0;overflow-wrap:anywhere}
+.note.bad{border-left-color:var(--fail)}
+.note.ok{border-left-color:var(--pass)}
+.mini{font-size:11px;color:var(--dim);margin:4px 0 2px;line-height:1.45}
+
+/* ---------- ask bar ---------- */
+.askbar{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);background:var(--side);padding:0 12px;min-width:0}
+body.engaged .askbar{border-top-color:#2f4a63}
+.askctx{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;max-width:44%;flex:none}
+.askctx b{color:#d0d0d0;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.askbar input{flex:1;min-width:0;background:#242424;border:1px solid #3c3c3c;border-radius:3px;padding:4px 9px;font-size:12px}
+.askbar input:focus{border-color:var(--blue);outline:0}
+.askbar .go{font-size:11px;color:var(--dim);border:1px solid #3c3c3c;border-radius:3px;padding:3px 9px;flex:none}
+.askbar .go:hover{color:#fff;border-color:#555;background:var(--hover)}
+
+@media(max-width:1050px){.body,.body.noinsp{grid-template-columns:48px 240px minmax(0,1fr) 0}.body.noside,.body.noside.noinsp{grid-template-columns:48px 0 minmax(0,1fr) 0}.insp{display:none}}
+@media(max-width:650px){.menu{display:none}.title{grid-template-columns:1fr}.body,.body.noinsp{grid-template-columns:48px 160px minmax(0,1fr) 0}.editor{grid-template-columns:78px minmax(0,1fr)}.gl{grid-template-columns:32px 38px}.row .mth+.name{font-size:12px}.askctx{display:none}}
+</style>
+</head>
+<body>
+<div class="title"><div class="menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span></div><div class="command">shop-checkout</div><div></div></div>
+<div class="body" id="body">
+  <nav class="activity">
+    <button id="tSide" aria-label="Toggle explorer" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM8 7H4v14h12v-4"/></svg></button>
+    <button id="tInsp" aria-label="Toggle Tridot inspector" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/></svg></button>
+  </nav>
+  <aside>
+    <div class="vtitle"><span>EXPLORER</span><button class="icon" id="newFile" title="New file in the selected folder" aria-label="New file">＋</button></div>
+    <div class="section">SHOP-CHECKOUT</div>
+    <div id="tree"></div>
+    <div class="section">PROJECT GOAL</div>
+    <div class="goal" id="goal"></div>
+  </aside>
+  <div class="center">
+    <div class="tabs" id="tabs"></div>
+    <div class="crumbs" id="crumbs"></div>
+    <div class="editor" id="editor"></div>
+    <div class="askbar" id="askbar">
+      <span class="askctx" id="askctx"></span>
+      <input id="ask" autocomplete="off" spellcheck="false" aria-label="Ask Tridot in the current context" placeholder="Ask…">
+      <button class="go" id="askGo">Ask</button>
+    </div>
+    <div class="panel"><div class="ptabs" id="ptabs"></div><div class="pbody" id="pbody"></div></div>
+  </div>
+  <aside class="insp"><div class="vtitle"><span>TRIDOT</span></div><div class="pad" id="insp"></div></aside>
+</div>
+<div class="status"><span class="presence" id="presence" role="status">○ Tridot: resting</span><span id="counts"></span><span class="spacer"></span><span id="pos"></span><span>Spaces: 2</span><span id="lang"></span><span title="Suggestions and intent reading are scripted in this preview">MVP preview</span></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const J=JSON.stringify, IDLE=10000;
+const GOALS={G1:'The order total is correct',G2:'Valid discounts apply',G3:'Invalid payments are rejected'};
+const CALC='src/cart/PriceCalculator.js',PAY='src/payment/PaymentService.js',DOC='docs/checkout.md';
+const files={
+[CALC]:`export class PriceCalculator {
+  constructor(coupons) {
+    this.coupons = coupons;
+  }
+
+  subtotal(items) {
+    return items.reduce((sum, i) => sum + i.price * i.qty, 0);
+  }
+
+  applyDiscount(subtotal, code) {
+
+  }
+
+  total(items, code) {
+    const base = this.subtotal(items);
+    return this.applyDiscount(base, code);
+  }
+}
+`,
+[PAY]:`export class PaymentService {
+  constructor(gateway) {
+    this.gateway = gateway;
+  }
+
+  charge(amount) {
+
+    this.gateway.charge(amount);
+    return { status: "paid" };
+  }
+}
+`,
+[DOC]:`# Checkout
+
+G1: \`total\` calculates the order amount.
+G2: \`applyDiscount\` handles coupon codes.
+
+`};
+const folders=['src','src/cart','src/payment','docs'];
+const examples={
+ [CALC+'#subtotal']:[{in:[[{price:60,qty:2},{price:80,qty:1}]],out:200},{in:[[]],out:0}],
+ [CALC+'#applyDiscount']:[{in:[200,'SAVE10'],mock:{percent:10},out:180},{in:[200,'NOPE'],mock:null,out:200},{in:[50,'HUGE'],mock:{percent:150},out:0}],
+ [CALC+'#total']:[{in:[[],'SAVE10'],out:180}],
+ [PAY+'#charge']:[{in:[180],out:{status:'paid'}},{in:[0],out:{status:'rejected'}}]};
+const EXAMPLE_OF={
+ subtotal:{in:[[{price:5,qty:2}]],out:10},
+ applyDiscount:{in:[100,'SAVE10'],mock:{percent:10},out:90},
+ total:{in:[[{price:50,qty:1}],'NONE'],out:50},
+ charge:{in:[10],out:{status:'paid'}}};
+const goalOf={subtotal:'G1',total:'G1',applyDiscount:'G2',charge:'G3'};
+/* each step: [trigger regex, code, plain-language label used for pseudocode] */
+const STEPS={
+ applyDiscount:[
+  [/coupons\.lookup/,'const found = this.coupons.lookup(code);','Look up the coupon by code'],
+  [/!\s*found/,'if (!found) return subtotal;','Return the subtotal when no coupon matches'],
+  [/found\.percent/,'const reduced = subtotal * (1 - found.percent / 100);','Reduce the subtotal by the coupon percent'],
+  [/Math\.max/,'return Math.max(0, reduced);','Never go below zero']],
+ charge:[
+  [/amount\s*<=\s*0/,'if (amount <= 0) return { status: "rejected" };','Reject amounts that are zero or negative']]};
+
+/* ---------- skills, rules and scope: the parts that steer the agent ---------- */
+const SKILLS=[
+ {id:'S1',name:'Read file names and locations',dot:0,on:true},
+ {id:'S2',name:'Mock dependencies in isolation',dot:0,on:true},
+ {id:'S3',name:'Respect folder boundaries',dot:1,on:true},
+ {id:'S4',name:'Enforce the active rules',dot:1,on:true},
+ {id:'S5',name:'Align work with the project goal',dot:2,on:true},
+ {id:'S6',name:'Write pseudocode before code',dot:2,on:true}];
+const skillOn=id=>!!(SKILLS.find(s=>s.id===id)||{}).on;
+let rules=[
+ {id:'R1',scope:'project',text:'Every element must serve the project goal.',deny:[]},
+ {id:'R2',scope:'src/cart',text:'Cart code must not reach into payment or the network.',test:s=>/gateway|PaymentService|fetch\s*\(/.test(s),deny:['payment','gateway','fetch','network']},
+ {id:'R3',scope:'src/payment',text:'Payment must not calculate prices.',test:s=>/coupons|subtotal\s*\(/.test(s),deny:['coupon','subtotal','price','discount']},
+ {id:'R4',scope:'project',text:'No console.log left in shipped code.',test:s=>/console\.log/.test(s),deny:['console.log']},
+ {id:'R5',scope:'docs',text:'Docs must name the goal ids they cover.',deny:[]},
+ {id:'R6',scope:'src/cart',text:'Never hardcode a discount percent.',test:s=>/percent\s*=\s*\d/.test(s),deny:[]}];
+let ruleSeq=6, skillSeq=6, scopeLevel='file', adding='', note='', noteKind='';
+const scopeRank={project:0,folder:1,file:2};
+function ruleApplies(r,path){
+ if(r.scope==='project')return true;
+ if(r.scope===path)return scopeRank[scopeLevel]>=2;
+ return !!path&&path.startsWith(r.scope+'/')&&scopeRank[scopeLevel]>=1;
+}
+const activeRules=path=>rules.filter(r=>ruleApplies(r,path||''));
+
+const intents={};          /* new files: what the developer confirmed */
+const done={};             /* method id -> body at the moment it was marked complete */
+let results={},open=[CALC],active=CALC,selFolder='src/cart',panel='results',cursor=0,creating=false;
+const expanded=new Set([...folders,CALC,PAY]);
+const trail=[];
+const log=t=>{trail.unshift([new Date().toLocaleTimeString('en-GB'),t]);if(panel==='trail')paintPanel()};
+const base=p=>p.split('/').pop(), dir=p=>p.split('/').slice(0,-1).join('/'), isMd=p=>p.endsWith('.md');
+
+/* ---------- reading the code ---------- */
+function methods(path){
+ if(isMd(path))return [];
+ const lines=files[path].split('\n'),out=[];
+ for(let i=0;i<lines.length;i++){
+  const m=lines[i].match(/^\s+(?:async\s+)?([A-Za-z_]\w*)\s*\(([^)]*)\)\s*\{/);
+  if(!m||['if','for','while','switch','catch','constructor','function'].includes(m[1]))continue;
+  let depth=0,end=i;
+  for(;end<lines.length;end++){
+   const clean=lines[end].replace(/(["'`])(?:\\.|(?!\1).)*\1|\/\/.*$/g,'');
+   depth+=(clean.match(/\{/g)||[]).length-(clean.match(/\}/g)||[]).length;
+   if(depth<=0)break;
+  }
+  const block=lines.slice(i,end+1).join('\n');
+  out.push({name:m[1],args:m[2].split(',').map(a=>a.trim()).filter(Boolean),start:i,end,body:block.slice(block.indexOf('{')+1,block.lastIndexOf('}')),id:path+'#'+m[1]});
+  i=end;
+ }
+ return out;
+}
+const className=p=>(files[p].match(/class\s+(\w+)/)||[])[1];
+
+/* ---------- isolated runtime ---------- */
+const WORKER=`onmessage=e=>{const d=e.data;try{let value;
+if(d.type==='unit'){const self={coupons:{lookup:()=>d.mock},gateway:{charge(){}},subtotal:()=>200,applyDiscount:()=>180};
+ value=new Function(...d.args,'"use strict";'+d.body).apply(self,d.input)}
+else if(d.type==='parse'){new Function(d.src)}
+else{const C=new Function(d.src+';return '+d.cls)();
+ if(d.goal==='G3'){const s=new C({charge(){}});value=s.charge(0).status==='rejected'&&s.charge(-5).status==='rejected'&&s.charge(10).status==='paid'}
+ else{const s=new C({lookup:c=>c==='SAVE10'?{percent:10}:null});const cart=[{price:60,qty:2},{price:80,qty:1}];
+  value=d.goal==='G1'?s.total(cart,'NONE')===200:s.total(cart,'SAVE10')===180}}
+postMessage({ok:true,value})}catch(x){postMessage({ok:false,error:x.message})}}`;
+function run(msg){
+ return new Promise(res=>{
+  let w,url;
+  try{url=URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'}));w=new Worker(url)}
+  catch{return res({ok:false,error:'Runtime blocked here. Open the file in a browser.'})}
+  const end=r=>{clearTimeout(t);w.terminate();URL.revokeObjectURL(url);res(r)};
+  const t=setTimeout(()=>end({ok:false,error:'Timed out after 1 second'}),1000);
+  w.onmessage=e=>end(e.data);w.onerror=()=>end({ok:false,error:'Runtime blocked here. Open the file in a browser.'});
+  w.postMessage(msg);
+ });
+}
+const same=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<1e-9:J(a)===J(b);
+let version=0;
+async function evaluate(){
+ const v=++version,next={};
+ for(const path of Object.keys(files)){
+  const src=files[path];
+  if(isMd(path)){
+   const names=[...src.matchAll(/`([^`\n]+)`/g)].map(m=>m[1]),all=Object.keys(files).flatMap(methods).map(m=>m.name);
+   const unknown=names.filter(n=>!all.includes(n)),missing=Object.keys(GOALS).filter(g=>!src.includes(g));
+   next[path]={dots:[
+    !names.length?['none','No code references yet.']:unknown.length?['fail','Unknown reference: '+unknown.join(', ')]:['pass','Every code reference exists.'],
+    !src.trim()?['none','The document is empty.']:/^# .+/.test(src)&&path.startsWith('docs/')?['pass','A titled document inside docs.']:['fail','Expected a titled document inside docs.'],
+    !src.trim()?['none','The document is empty.']:missing.length?['fail','Not covered yet: '+missing.join(', ')]:['pass','All goal criteria are covered.']]};
+   continue;
+  }
+  const clean=src.replace(/^export\s+/gm,''),parse=await run({type:'parse',src:clean});
+  const enforced=skillOn('S4')?rules.filter(r=>!r.muted&&typeof r.test==='function'&&ruleApplies(r,path)):[];
+  for(const m of methods(path)){
+   const rows=[];
+   for(const x of examples[m.id]||[]){
+    const r=await run({type:'unit',args:m.args,body:m.body,input:x.in,mock:x.mock??null});
+    rows.push({...x,got:r.ok?(r.value===undefined?'undefined':J(r.value)):r.error,pass:r.ok&&same(r.value,x.out)});
+   }
+   const bad=rows.filter(r=>!r.pass).length;
+   const d1=!parse.ok?['fail','This file has a syntax error.']:!rows.length?['none','No examples yet. Add one in the Runtime panel.']:bad?['fail',`${bad} of ${rows.length} examples fail.`]:['pass',`${rows.length} of ${rows.length} examples pass with mocks.`];
+   const hit=m.body.trim()?enforced.find(r=>r.test(m.body)):null;
+   const d2=!m.body.trim()?['none','The method is empty.']:!parse.ok?['fail','The class cannot be parsed.']:hit?['fail',`${hit.id} · ${hit.text}`]:['pass','Fits its class, folder and active rules.'];
+   let d3=['none','No goal check for this method yet.'];
+   const g=goalOf[m.name];
+   if(!skillOn('S5'))d3=['none','The goal skill is off, so I do not check this.'];
+   else if(g&&(path===CALC||path===PAY)){
+    const r=await run({type:'goal',src:clean,cls:className(path),goal:g});
+    d3=r.ok&&r.value?['pass',`${g} holds: ${GOALS[g]}.`]:['fail',`${g} does not hold yet: ${GOALS[g]}.`];
+   }
+   next[m.id]={dots:[d1,d2,d3],rows};
+  }
+  const ms=methods(path);
+  const roll=[0,1,2].map(i=>{const s=ms.map(m=>next[m.id].dots[i][0]);
+   const st=!parse.ok&&i<2?'fail':s.includes('fail')?'fail':s.length&&s.every(x=>x==='pass')?'pass':'none';
+   return [st,!parse.ok&&i<2?'Syntax error: '+parse.error:!s.length?'No methods yet.':st==='pass'?'All methods pass.':st==='fail'?'At least one method fails.':'Some methods are not checked.']});
+  next[path]={dots:roll};
+ }
+ if(v!==version)return;
+ for(const id in done){const m=methods(id.split('#')[0]).find(x=>x.id===id);if(!m||m.body!==done[id]){delete done[id];log(`${id.split('#')[1]} changed and is no longer marked complete.`)}}
+ results=next;paintAll();
+}
+function folderDots(f){
+ const kids=Object.keys(files).filter(p=>p.startsWith(f+'/'));
+ return [0,1,2].map(i=>{const s=kids.map(p=>results[p]?.dots[i][0]||'none');return s.includes('fail')?'fail':s.length&&s.every(x=>x==='pass')?'pass':'none'});
+}
+const NAMES=['Correctness','Context','Goal'],WORD={pass:'passes',fail:'fails',none:'not checked'};
+const dots=a=>`<span class="dots">${[0,1,2].map(i=>{let s=a?.[i]||'none';if(Array.isArray(s))s=s[0];return `<span class="d ${s}" role="img" aria-label="${NAMES[i]} ${WORD[s]}" title="${NAMES[i]}: ${WORD[s]}"></span>`}).join('')}</span>`;
+
+/* ---------- explorer ---------- */
+function paintTree(){
+ if(creating&&$('.newin'))return;
+ let h='';
+ const row=(depth,cls,attr,tw,icon,name,d)=>`<button class="row ${cls}" ${attr} style="padding-left:${6+depth*10}px"><span class="tw">${tw}</span>${icon}<span class="name">${esc(name)}</span>${dots(d)}</button>`;
+ const walk=(parent,depth)=>{
+  if(creating&&selFolder===parent)h+=`<div class="row" style="padding-left:${22+depth*10}px"><input class="newin" aria-label="New file name" placeholder="${parent.startsWith('docs')?'name.md':'Name.js'}"></div>`;
+  folders.filter(f=>dir(f)===parent).forEach(f=>{
+   const o=expanded.has(f);h+=row(depth,selFolder===f?'sel':'',`data-folder="${f}"`,o?'⌄':'›','',base(f),folderDots(f));if(o)walk(f,depth+1)});
+  Object.keys(files).filter(p=>dir(p)===parent).forEach(p=>{
+   const md=isMd(p),o=expanded.has(p),ms=methods(p);
+   h+=row(depth,active===p?'sel':'',`data-file="${p}"`,md?'':o?'⌄':'›',`<span class="fi ${md?'md':'js'}">${md?'M↓':'JS'}</span>`,base(p),results[p]?.dots);
+   if(!md&&o&&className(p)){
+    h+=row(depth+1,'',`data-file="${p}"`,'⌄','<span class="fi cls">C</span>',className(p),results[p]?.dots);
+    ms.forEach(m=>h+=row(depth+2,'',`data-method="${m.id}"`,'','<span class="fi mth">ƒ</span>',m.name,results[m.id]?.dots));
+   }
+  });
+ };
+ walk('',0);$('#tree').innerHTML=h;
+ const inp=$('.newin');
+ if(inp){inp.focus();inp.onkeydown=e=>{if(e.key==='Enter')createFile(inp);if(e.key==='Escape'){creating=false;paintTree()}};inp.oninput=()=>{engage();inp.setCustomValidity('')}}
+}
+function createFile(inp){
+ let n=inp.value.trim();if(n&&!/\.\w+$/.test(n))n+=selFolder.startsWith('docs')?'.md':'.js';
+ const p=selFolder+'/'+n;
+ if(!/^[A-Za-z_][\w-]*\.(js|md)$/.test(n)||files[p]!==undefined){inp.setCustomValidity('Use a new name ending in .js or .md');inp.reportValidity();return}
+ creating=false;files[p]='';
+ const stem=n.replace(/\.\w+$/,''),goal=/pay|charge|refund|valid/i.test(p)?'G3':/discount|coupon/i.test(p)?'G2':'G1';
+ const nature=isMd(p)?'Document':/service/i.test(stem)?'Service class':/valid/i.test(stem)?'Validator class':'Class';
+ intents[p]={goal,nature,confirmed:false,text:isMd(p)?`Explain ${stem} for the ${base(selFolder)} area.`:`Handle ${stem.replace(/(Service|Validator)$/,'').toLowerCase()||stem} in the ${base(selFolder)} area.`};
+ log(`You created ${p}.`);openFile(p);$('#body').classList.remove('noinsp');evaluate();
+}
+
+/* ---------- editor ---------- */
+const KW=/^(export|class|constructor|const|let|var|this|new|true|false|null|undefined|function|async)$/,CTRL=/^(return|if|else|for|while|await|throw|try|catch)$/;
+function color(line,md){
+ if(md)return /^#/.test(line)?`<span class="k">${esc(line)}</span>`:esc(line).replace(/`[^`]*`/g,x=>`<span class="s">${x}</span>`);
+ return line.replace(/(\/\/.*$)|((["'`])(?:\\.|(?!\3).)*\3?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)|([&<>])/g,(x,com,str,q,num,word,sym,off)=>{
+  if(com)return `<span class="m">${esc(x)}</span>`;if(str)return `<span class="s">${esc(x)}</span>`;if(num)return `<span class="n">${x}</span>`;if(sym)return esc(x);
+  const c=CTRL.test(x)?'c':KW.test(x)?'k':/^\s*\(/.test(line.slice(off+x.length))?'f':/^[A-Z]/.test(x)?'t':'v';return `<span class="${c}">${x}</span>`});
+}
+function openFile(p,line){
+ if(!open.includes(p))open.push(p);active=p;selFolder=dir(p);expanded.add(p);
+ dir(p).split('/').reduce((a,s)=>{const f=a?a+'/'+s:s;expanded.add(f);return f},'');
+ buildEditor();
+ if(line!==undefined){const t=$('#code'),ls=files[p].split('\n');const pos=ls.slice(0,line+1).join('\n').length;t.focus();t.setSelectionRange(pos,pos);t.scrollTop=Math.max(0,line*20-60);cursor=pos}
+ paintAll();
+}
+function buildEditor(){
+ const e=$('#editor');
+ if(!active){e.className='editor empty';e.innerHTML='Open a file from the Explorer';return}
+ e.className='editor';e.innerHTML='<div class="gutter"><div id="gut"></div></div><div class="code"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
+ const t=$('#code');t.value=files[active];t.setAttribute('aria-label','Editor: '+active);cursor=0;t.setSelectionRange(0,0);
+ t.onscroll=sync;
+ t.oninput=()=>{files[active]=t.value;cursor=t.selectionStart;dismissed='';engage();paintEditor();paintTree();clearTimeout(timer);version++;timer=setTimeout(evaluate,450)};
+ t.onclick=()=>{cursor=t.selectionStart;engage();paintAll()};
+ t.onkeyup=ev=>{if(/Arrow|Home|End|Page/.test(ev.key)){cursor=t.selectionStart;engage();paintAll()}};
+ t.onkeydown=ev=>{
+  if((ev.ctrlKey||ev.metaKey)&&ev.key==='s'){ev.preventDefault();evaluate();return}
+  if(ev.key==='Tab'&&!ev.shiftKey){ev.preventDefault();ghost?accept():insert('  ')}
+  else if(ev.key==='Escape'&&ghost){dismissed=ghost.key;paintEditor();paintInsp()}
+  else if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();const before=t.value.slice(0,t.selectionStart).split('\n').pop();insert('\n'+before.match(/^\s*/)[0]+(/\{\s*$/.test(before)?'  ':''))}
+ };
+}
+function insert(text){const t=$('#code');t.focus();if(!document.execCommand('insertText',false,text)){t.setRangeText(text,t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}}
+function spliceAt(pos,text){const t=$('#code');if(!t)return;t.focus();t.setSelectionRange(pos,pos);if(!document.execCommand('insertText',false,text)){t.setRangeText(text,pos,pos,'end');t.dispatchEvent(new Event('input'))}}
+function insertLines(lines){
+ const t=$('#code');if(!t)return;
+ const pos=t.selectionStart,ls=t.value.slice(0,pos).split('\n'),cur=ls[ls.length-1];
+ const lineStart=pos-cur.length,indent=(cur.match(/^\s*/)||[''])[0];
+ const text=lines.map(l=>indent+l).join('\n')+'\n';
+ t.focus();t.setSelectionRange(lineStart,lineStart);
+ if(!document.execCommand('insertText',false,text)){t.setRangeText(text,lineStart,lineStart,'end');t.dispatchEvent(new Event('input'))}
+}
+function sync(){const t=$('#code');if(!t)return;$('#hl').scrollTop=t.scrollTop;$('#hl').scrollLeft=t.scrollLeft;$('#gut').style.transform=`translateY(${-t.scrollTop}px)`}
+const curLine=()=>files[active]?.slice(0,cursor).split('\n').length-1;
+const curMethod=()=>active&&methods(active).find(m=>curLine()>=m.start&&curLine()<=m.end);
+
+/* ---------- the agent: one step, only while you work ---------- */
+let ghost=null,ready=false,dismissed='',engagedAt=0,pause,timer;
+function suggestion(){
+ const t=$('#code');
+ if(!t||document.activeElement!==t||!ready||!document.body.classList.contains('engaged')||t.selectionStart!==t.selectionEnd)return null;
+ const ls=files[active].split('\n'),i=curLine(),line=ls[i]??'';
+ if(line.trim())return null;
+ let text,indent=line;
+ const it=intents[active],emptyFile=!files[active].trim();
+ if(it&&!it.confirmed)return null;
+ if(emptyFile&&it){
+  if(!skillOn('S1'))return null;
+  const stem=base(active).replace(/\.\w+$/,''),cls=stem[0].toUpperCase()+stem.slice(1).replace(/-(\w)/g,(a,c)=>c.toUpperCase());
+  const verb=/refund/i.test(stem)?'refund':/valid/i.test(stem)?'validate':'run';
+  text=isMd(active)?`# ${cls}\n\n${it.goal}: ${GOALS[it.goal]}.`:`export class ${cls} {\n  ${verb}(amount) {\n    \n  }\n}`;
+ }else if(active===DOC){if(!files[active].includes('G3'))text='G3: `charge` rejects invalid amounts.'}
+ else{
+  const m=curMethod();if(!m||i===m.start||i===m.end)return null;
+  const step=(STEPS[m.name]||[]).find(s=>!s[0].test(m.body));
+  if(step){text=step[1];if(!indent)indent='    '}
+ }
+ if(!text)return null;
+ const key=active+i+text;
+ return key===dismissed?null:{line:i,text,indent,key};
+}
+function accept(){
+ const t=$('#code'),ls=t.value.split('\n'),g=ghost;
+ const start=ls.slice(0,g.line).join('\n').length+(g.line?1:0),end=start+ls[g.line].length;
+ const multi=g.text.includes('\n');
+ const next=(ls[g.line+1]??'x').trim();
+ t.setSelectionRange(start,end);
+ log(`You accepted a step in ${base(active)}.`);
+ insert(multi?g.text:g.indent+g.text+(next&&next!=='}'?'':'\n'+g.indent));
+}
+function paintEditor(){
+ const t=$('#code');if(!t)return;
+ ghost=suggestion();
+ const ls=files[active].split('\n'),i=curLine(),md=isMd(active),ms=methods(active);
+ let h=ls.map((l,n)=>`<span class="ln ${n===i?'cur':''}">${ghost&&n===ghost.line?`<span class="ghost">${esc(ghost.indent+ghost.text.split('\n')[0])}</span>`:color(l,md)}</span>`);
+ const extra=ghost?ghost.text.split('\n').slice(1):[];
+ h.splice((ghost?.line??0)+1,0,...extra.map(x=>`<span class="ln ghost">${esc(x)}</span>`));
+ $('#hl').innerHTML=h.join('');
+ $('#gut').innerHTML=ls.map((_,n)=>{const m=ms.find(x=>x.start===n);return `<div class="gl ${n===i?'cur':''}"><b>${n+1}</b>${m?dots(results[m.id]?.dots):''}</div>`}).join('');
+ $('#pos').textContent=`Ln ${i+1}, Col ${cursor-files[active].lastIndexOf('\n',cursor-1)}`;
+ sync();
+}
+
+/* ---------- inspector: dots + skills + rules + scope ---------- */
+const noteHTML=()=>note?`<div class="note ${noteKind}">${esc(note)}</div>`:'';
+function headHTML(){
+ if(!active)return '<p class="dim">Open a file to see its three dots.</p>';
+ const it=intents[active];
+ if(it&&!it.confirmed){
+  return `<h4>${esc(base(active))}</h4><p>My reading of this new file. Correct it before I help.</p>
+  <p class="dim">Name: ${esc(base(active))}<br>Location: ${esc(dir(active))}<br>Nature: ${it.nature}<br>Goal: ${it.goal}, ${GOALS[it.goal]}</p>
+  <label>Purpose<input class="field" id="intent" value="${esc(it.text)}"></label><button class="btn" id="confirm">Confirm purpose</button>`;
+ }
+ const m=curMethod(),r=results[m?m.id:active];
+ return `<h4>${esc(m?m.name+'()':base(active))}</h4><div class="dim">${esc(m?className(active)+' in '+dir(active):dir(active))}</div>${it?`<p>${esc(it.text)}</p>`:''}`+
+  [0,1,2].map(i=>{const d=r?.dots[i]||['none','Checking…'];return `<div class="check"><span class="d ${d[0]}"></span><div>${NAMES[i]}<p>${esc(d[1])}</p></div></div>`}).join('')+
+  (m?`<button class="btn" id="complete" ${done[m.id]!==undefined||!examples[m.id]?.length?'disabled':''}>${done[m.id]!==undefined?'Marked complete':'Mark method complete'}</button>`:'')+
+  `<p class="dim">${ghost?'Press Tab to accept the grey suggestion, or Esc to dismiss it.':document.body.classList.contains('engaged')?'Put the cursor on an empty line to get the next step.':'The agent is resting until you work in the editor.'}</p>`;
+}
+function skillsHTML(){
+ return `<div class="sec"><span>SKILLS</span><button class="icon" data-act="addskill" title="Add a skill" aria-label="Add a skill">＋</button></div>`+
+  SKILLS.map(s=>`<label class="chk"><input type="checkbox" data-skill="${s.id}" ${s.on?'checked':''}><span>${esc(s.name)}</span><i class="tag" title="Feeds dot ${s.dot+1}: ${NAMES[s.dot]}">${['C','X','G'][s.dot]}</i></label>`).join('')+
+  `<div class="addrow" ${adding==='skill'?'':'hidden'}><input class="field" id="newSkill" placeholder="e.g. Explain with comments" aria-label="New skill name"><button class="btn sm" data-act="doaddskill">Add</button></div>`+
+  `<p class="mini">Skills decide what the agent may do. Each one feeds a dot.</p>`;
+}
+function rulesHTML(){
+ return `<div class="sec"><span>RULES</span><button class="icon" data-act="addrule" title="Add a rule" aria-label="Add a rule">＋</button></div>`+
+  `<div class="rulescroll">${rules.map(r=>`<p><b>${r.id}</b>${esc(r.text)}</p>`).join('')||'<p class="dim">No rules yet.</p>'}</div>`+
+  `<div class="addrow" ${adding==='rule'?'':'hidden'}><input class="field" id="newRule" placeholder="Start with “no …” to enforce it" aria-label="New rule"><button class="btn sm" data-act="doaddrule">Add</button></div>`;
+}
+function scopeHTML(){
+ const eff=activeRules(active);
+ const reach={project:'Project only',folder:'Project + folder',file:'Project + folder + file'}[scopeLevel];
+ return `<div class="sec"><span>SCOPE</span><span class="dim" style="font-weight:400;letter-spacing:0">${esc(reach)}</span></div>`+
+  `<div class="chips">${['project','folder','file'].map(s=>`<button class="chip ${scopeLevel===s?'on':''}" data-scope="${s}">${s[0].toUpperCase()+s.slice(1)}</button>`).join('')}</div>`+
+  `<p class="mini">${eff.length?`${eff.length} rule${eff.length===1?'':'s'} reach this element:`:'No rules reach this element.'}</p>`+
+  eff.map(r=>`<label class="chk"><input type="checkbox" data-rule="${r.id}" ${r.muted?'':'checked'}><span>${esc(r.text)}</span><i class="tag">${r.id}</i></label>`).join('');
+}
+function paintInsp(){
+ const box=$('#insp');
+ const ae=document.activeElement;
+ if(box.contains(ae)&&ae.tagName==='INPUT'&&(ae.type||'').toLowerCase()==='text')return;
+ box.innerHTML=noteHTML()+headHTML()+skillsHTML()+rulesHTML()+scopeHTML();
+}
+function paintAsk(){
+ const m=curMethod(),parts=[base(active||'')||'no file'];
+ if(m)parts.push(m.name+'()');
+ if(goalOf[m?.name])parts.push(goalOf[m.name]);
+ parts.push(scopeLevel+' scope');
+ $('#askctx').innerHTML=parts.map((p,i)=>`<b>${esc(p)}</b>${i<parts.length-1?'<span>›</span>':''}`).join('');
+ $('#ask').placeholder='Ask… e.g. “'+askExamples()+'”';
+}
+function askExamples(){
+ const m=curMethod();
+ if(m){
+  const left=(STEPS[m.name]||[]).filter(s=>!s[0].test(m.body));
+  if(left.length)return `write pseudocode for ${m.name}()`;
+  if(goalOf[m.name])return `add a runtime example to ${m.name}()`;
+  return `explain ${m.name}() in a comment`;
+ }
+ if(isMd(active))return 'write pseudocode for the next section';
+ if(active){const c=className(active)||base(active).replace(/\.\w+$/,'');return `add a method ${/pay|charge/i.test(active)?'refund':'summary'} to ${c}`}
+ return 'open a file, then ask';
+}
+function paintPanel(){
+ $('#ptabs').innerHTML=[['results','TRIDOT RESULTS'],['runtime','RUNTIME'],['trail','TRAIL']].map(([k,n])=>`<button data-panel="${k}" class="${panel===k?'on':''}">${n}</button>`).join('');
+ const b=$('#pbody');
+ if(b.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+ if(panel==='results'){
+  const ids=Object.keys(done);
+  b.innerHTML=ids.length?`<table><tr><th>Completed method</th><th>Dots</th><th>Result</th></tr>${ids.map(id=>{const r=results[id],bad=r?.dots.find(d=>d[0]!=='pass');
+   return `<tr><td><button class="link" data-method="${id}">${esc(base(id.split('#')[0]))} › ${esc(id.split('#')[1])}</button></td><td>${dots(r?.dots)}</td><td class="${bad?'bad':'ok'}">${bad?'✕ '+esc(bad[1]):'✓ Passed'}</td></tr>`}).join('')}</table>`:'<p class="dim">No completed methods. Mark one complete in the Tridot view.</p>';
+ }else if(panel==='runtime'){
+  const m=curMethod();
+  if(!m){b.innerHTML='<p class="dim">Put the cursor inside a method to run it in isolation.</p>';return}
+  const rows=results[m.id]?.rows||[];
+  b.innerHTML=`<p class="dim">${esc(m.name)}() runs alone. Its dependencies are mocked.</p><table><tr><th></th><th>Input</th><th>Mock</th><th>Expected</th><th>Got</th></tr>${rows.map(r=>`<tr><td class="${r.pass?'ok':'bad'}">${r.pass?'✓':'✕'}</td><td><code>${esc(J(r.in))}</code></td><td><code>${r.mock===undefined?'default':esc(J(r.mock))}</code></td><td><code>${esc(J(r.out))}</code></td><td><code>${esc(r.got)}</code></td></tr>`).join('')}</table>
+  <p>Add an example (JSON)</p><input class="field" id="exIn" style="max-width:280px" placeholder="Inputs, e.g. [100]" aria-label="Inputs"> <input class="field" id="exOut" style="max-width:220px" placeholder="Expected, e.g. 100" aria-label="Expected result"> <button class="btn" id="exAdd" style="display:inline-block;width:auto">Add</button> <span id="exMsg" class="bad"></span>`;
+ }else b.innerHTML=trail.length?`<table>${trail.map(([t,x])=>`<tr><td class="dim" style="width:90px">${t}</td><td>${esc(x)}</td></tr>`).join('')}</table>`:'<p class="dim">Nothing yet.</p>';
+}
+function paintChrome(){
+ $('#tabs').innerHTML=open.map(p=>`<div class="tab ${p===active?'on':''}"><button data-file="${p}">${esc(base(p))}</button>${dots(results[p]?.dots)}<button class="icon" data-close="${p}" aria-label="Close ${esc(base(p))}">×</button></div>`).join('');
+ $('#crumbs').textContent=active?active.split('/').join(' › ')+(curMethod()?' › '+curMethod().name:''):'';
+ $('#goal').innerHTML='<p>Customers can pay the right amount for an order.</p>'+Object.entries(GOALS).map(([g,t])=>{const name={G1:CALC+'#total',G2:CALC+'#applyDiscount',G3:PAY+'#charge'}[g];return `<div><span class="d ${results[name]?.dots[2][0]||''}"></span>${g} ${t}</div>`}).join('');
+ const all=Object.keys(files).flatMap(methods),c=s=>all.filter(m=>results[m.id]?.dots.some(d=>d[0]===s)).length;
+ $('#counts').textContent=`✕ ${c('fail')} failing methods`;
+ $('#lang').textContent=!active?'':isMd(active)?'Markdown':'JavaScript';
+}
+function paintAll(){paintTree();paintEditor();paintChrome();paintInsp();paintPanel();paintAsk()}
+
+/* ---------- engagement ---------- */
+function engage(){
+ const was=document.body.classList.contains('engaged');
+ engagedAt=Date.now();document.body.classList.add('engaged');$('#presence').textContent='● Tridot: working with you';
+ if(!was)log('You started working. The agent joined.');
+ ready=false;clearTimeout(pause);pause=setTimeout(()=>{ready=true;paintEditor();paintInsp()},500);
+}
+function rest(){
+ if(!document.body.classList.contains('engaged'))return;
+ document.body.classList.remove('engaged');ready=false;clearTimeout(pause);$('#presence').textContent='○ Tridot: resting';log('You paused. The agent is resting.');paintEditor();paintInsp();
+}
+setInterval(()=>{if(Date.now()-engagedAt>IDLE)rest()},500);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()});
+
+/* ---------- the ask bar: one request, bound to the current context ---------- */
+function reply(msg,kind){
+ note=msg;noteKind=kind||'';log('Tridot: '+msg);paintInsp();
+}
+function askAgent(raw){
+ const text=(raw||'').trim();if(!text)return;
+ if(!active){reply('Open a file first — I read the context from what you have open.','bad');return}
+ engage();
+ log(`You asked: “${text}”.`);
+ const m=curMethod(),low=text.toLowerCase();
+
+ const blocked=activeRules(active).filter(r=>!r.muted&&r.deny&&r.deny.length).find(r=>r.deny.some(w=>low.includes(w)));
+ if(blocked){reply(`I can't do that here — ${blocked.id}: ${blocked.text}`,'bad');return}
+
+ const need=/pseudo|plan|steps|outline|sketch/.test(low)?'S6':/example|test|spec|case/.test(low)?'S2':null;
+ if(need&&!skillOn(need)){reply(`Enable the skill “${SKILLS.find(s=>s.id===need).name}” and ask again.`,'bad');return}
+
+ if(/pseudo|plan|steps|outline|sketch/.test(low)){
+  if(!m){reply('Put the cursor inside a method so I know what to outline.','bad');return}
+  const left=(STEPS[m.name]||[]).filter(s=>!s[0].test(m.body));
+  if(!left.length){reply(`${m.name}() has no steps left — it is finished.`,'ok');return}
+  insertLines(left.map((s,i)=>`// ${i+1}. ${s[2]||s[1]}`));
+  reply(`Pseudocode for ${m.name}(): ${left.length} step${left.length>1?'s':''}, read from the remaining work in ${base(active)}.`,'ok');
+  return;
+ }
+ if(/example|test|spec|case/.test(low)){
+  if(!m){reply('Put the cursor inside a method to add an example.','bad');return}
+  const ex=EXAMPLE_OF[m.name];
+  if(!ex){reply(`I have no example shape for ${m.name}() yet. Add one in the Runtime panel.`,'bad');return}
+  (examples[m.id]??=[]).push({...ex});
+  reply(`Added a runtime example to ${m.name}().`,'ok');
+  evaluate();return;
+ }
+ const mm=text.match(/add (?:a )?(?:method|function)\s+(\w+)/i);
+ if(mm){
+  const name=mm[1],cls=className(active);
+  if(!cls){reply('This file has no class to add a method to.','bad');return}
+  const at=files[active].lastIndexOf('}');
+  spliceAt(at,`\n  ${name}(input) {\n    // ${text}\n    return input;\n  }\n`);
+  reply(`Added ${name}() to ${cls}, bound to ${dir(active)} and ${goalOf[m?.name]||'G1'}.`,'ok');
+  return;
+ }
+ if(/guard|valid|reject|negative|zero/.test(low)&&m){
+  const g=(STEPS[m.name]||[]).find(s=>!s[0].test(m.body)&&/return|if/.test(s[1]));
+  if(!g){reply('There is no pending guard for this method.','bad');return}
+  insertLines([g[1]]);
+  reply(`Added the guard to ${m.name}().`,'ok');
+  return;
+ }
+ if(/comment|explain|describe|doc/.test(low)&&m){
+  insertLines([`// ${m.name}(): ${GOALS[goalOf[m.name]]||'serves the project goal'}.`]);
+  reply('Added a one-line explanation above the code.','ok');
+  return;
+ }
+ insertLines([`// TODO(${base(active)}${m?':'+m.name:''}): ${text}`]);
+ reply(`I noted “${text}” in ${base(active)}${m?' › '+m.name:''}. I only write what I can check against the three dots.`,'');
+}
+
+/* ---------- add skill / add rule ---------- */
+function addSkill(){
+ const inp=$('#newSkill'),name=(inp?.value||'').trim();
+ if(!name)return;
+ SKILLS.push({id:'S'+(++skillSeq),name,dot:1,on:true});
+ adding='';log(`You added the skill “${name}”.`);
+ evaluate();
+}
+function addRule(){
+ const inp=$('#newRule'),text=(inp?.value||'').trim();
+ if(!text)return;
+ const id='R'+(++ruleSeq);
+ const scope=scopeLevel==='project'?'project':scopeLevel==='folder'?(dir(active)||'project'):(active||'project');
+ const r={id,scope,text,deny:[]};
+ const m=text.match(/^(?:no|never)\s+(.+)$/i);
+ if(m){const w=m[1].replace(/[.。]$/,'');r.test=s=>new RegExp(escRe(w),'i').test(s);r.deny=[w.toLowerCase()]}
+ rules.push(r);adding='';log(`You added rule ${id} at ${scope} scope.`);
+ evaluate();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.skill){const s=SKILLS.find(x=>x.id===t.dataset.skill);if(!s)return;s.on=t.checked;log(`You ${t.checked?'enabled':'disabled'} the skill “${s.name}”.`);t.blur();evaluate()}
+ else if(t.dataset.rule){const r=rules.find(x=>x.id===t.dataset.rule);if(!r)return;r.muted=!t.checked;log(`You ${t.checked?'enforced':'muted'} rule ${r.id}.`);t.blur();evaluate()}
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.folder){selFolder=d.folder;expanded.has(d.folder)?expanded.delete(d.folder):expanded.add(d.folder);paintTree()}
+ else if(d.file){openFile(d.file)}
+ else if(d.method){const [p,n]=d.method.split('#');openFile(p,methods(p).find(m=>m.name===n).start+1);engage()}
+ else if(d.close){open=open.filter(p=>p!==d.close);if(active===d.close){active=open.at(-1)||null;buildEditor()}paintAll()}
+ else if(d.panel){panel=d.panel;paintPanel()}
+ else if(d.scope){scopeLevel=d.scope;log(`You set the rule reach to ${d.scope}.`);evaluate()}
+ else if(d.act==='addskill'){adding='skill';paintInsp();$('#newSkill')?.focus()}
+ else if(d.act==='addrule'){adding='rule';paintInsp();$('#newRule')?.focus()}
+ else if(d.act==='doaddskill'){addSkill()}
+ else if(d.act==='doaddrule'){addRule()}
+ else if(b.id==='newFile'){creating=true;expanded.add(selFolder);$('#body').classList.remove('noside');paintTree()}
+ else if(b.id==='tSide'||b.id==='tInsp'){const off=$('#body').classList.toggle(b.id==='tSide'?'noside':'noinsp');b.setAttribute('aria-pressed',!off)}
+ else if(b.id==='confirm'){const it=intents[active];it.text=$('#intent').value;it.confirmed=true;log(`You confirmed the purpose of ${base(active)}.`);b.blur();const t=$('#code');t.focus();engage();paintAll()}
+ else if(b.id==='complete'){const m=curMethod();done[m.id]=m.body;panel='results';log(`You marked ${m.name} complete.`);b.blur();paintInsp();paintPanel()}
+ else if(b.id==='exAdd'){const m=curMethod();
+  try{const i=JSON.parse($('#exIn').value),o=JSON.parse($('#exOut').value);if(!Array.isArray(i))throw 0;(examples[m.id]??=[]).push({in:i,out:o});log(`You added an example to ${m.name}.`);b.blur();$('#exIn').blur();engage();evaluate()}
+  catch{$('#exMsg').textContent='Use valid JSON. Inputs must be a list.'}}
+ else if(b.id==='askGo'){askAgent($('#ask').value);$('#ask').value=''}
+});
+$('#ask').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();askAgent(e.target.value);e.target.value=''}
+ if(e.key==='Escape'){e.target.value='';e.target.blur()}
+});
+
+openFile(CALC);
+evaluate().then(()=>{for(const n of [CALC+'#subtotal',CALC+'#total',PAY+'#charge'])done[n]=methods(n.split('#')[0]).find(m=>m.id===n).body;paintAll()});
+</script>
+</body>
+</html>
