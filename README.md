@@ -49,6 +49,14 @@ Every element of a project, such as a folder, class, method, or document, has th
 | 2 | Context | Is it correct within its parent, such as its parent class or its position in the project? |
 | 3 | Goal | Has it achieved its result with respect to the project goal? |
 
+## Prototype
+
+`tridot-mvp.html` is a single-file, dependency-free v2 prototype of this idea: open it in a browser, no build step. It keeps the original VS Code look and adds explicit sessions with a proposal budget, clickable evidence on every dot, dot provenance and decay, goal witnesses, rule packs with scope and priority, mock contracts, mutation checks, deterministic fuzzing, ask-bar diffs, done-checks, team rule-pack import, multi-human presence and a review handoff.
+
+The first thirty seconds: press `Ctrl+Shift+Enter` to open a session, put the cursor on an empty line inside `applyDiscount()`, and accept the grey step with `Tab`. The TUTORIAL section in the Explorer has a three-step guided project.
+
+Suggestions and intent reading are scripted in this preview: there are no model calls and no background writes.
+
 ## Development Environment
 
 Tridot is intended to be developed as a **VS Code extension** with a dedicated window that makes the process easier to manage.

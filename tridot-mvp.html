@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tridot — VS Code extension MVP v2</title>
+<style>
+:root{--bg:#1f1f1f;--side:#181818;--line:#2b2b2b;--fg:#cccccc;--dim:#8b949e;--blue:#0078d4;--hover:#2a2d2e;--sel:#37373d;--pass:#3fb950;--fail:#f85149;--none:#6e7681;
+--mono:Consolas,Menlo,Monaco,'DejaVu Sans Mono',monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--side);color:var(--fg);font:13px/1.4 'Segoe WPC','Segoe UI',system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:35px minmax(0,1fr) 22px;grid-template-columns:minmax(0,1fr);overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:1px solid var(--blue);outline-offset:-1px}
+.title{display:grid;grid-template-columns:1fr minmax(0,440px) 1fr;align-items:center;border-bottom:1px solid var(--line);padding:0 12px;gap:12px}
+.menu{display:flex;gap:16px;white-space:nowrap;overflow:hidden}
+.command{border:1px solid #3c3c3c;background:#222;border-radius:6px;text-align:center;padding:2px;color:var(--dim)}
+.body{display:grid;grid-template-columns:48px 280px minmax(0,1fr) 290px;min-height:0;position:relative}
+.body.noside{grid-template-columns:48px 0 minmax(0,1fr) 290px}
+.body.noinsp{grid-template-columns:48px 280px minmax(0,1fr) 0}
+.body.noside.noinsp{grid-template-columns:48px 0 minmax(0,1fr) 0}
+.activity{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center}
+.activity button{width:48px;height:48px;display:grid;place-items:center;color:#868686;border-left:2px solid transparent}
+.activity button[aria-pressed=true]{color:#fff;border-left-color:var(--blue)}
+.activity svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5}
+aside{min-width:0;overflow:auto;border-right:1px solid var(--line)}
+aside.insp{border:0;border-left:1px solid var(--line)}
+.vtitle{display:flex;align-items:center;height:35px;padding:0 8px 0 20px;font-size:11px;color:#ccc}
+.vtitle span{flex:1}
+.icon{width:24px;height:22px;border-radius:4px;font-size:16px;line-height:20px}
+.icon:hover{background:#313131}
+.section{height:22px;display:flex;align-items:center;gap:4px;padding:0 6px;font-weight:700;font-size:11px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:6px;height:22px;width:100%;text-align:left;padding-right:12px;white-space:nowrap}
+.row:hover{background:var(--hover)} .row.sel{background:var(--sel);color:#fff}
+.tw{width:16px;text-align:center;color:var(--dim);flex:none}
+.name{flex:1;overflow:hidden;text-overflow:ellipsis}
+.fi{width:18px;flex:none;font:700 10px var(--mono);text-align:center}
+.js{color:#e5c07b}.md{color:#519aba}.cls{color:#ee9d28}.mth{color:#b180d7}
+.newin{flex:1;background:#313131;border:1px solid var(--blue);height:20px;padding:0 4px;min-width:0}
+.dots{display:inline-flex;gap:4px;flex:none}
+.d{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--none);display:inline-block;flex:none}
+.d.pass{background:var(--pass);border-color:var(--pass)}
+.d.fail{background:var(--fail);border-color:var(--fail);border-radius:2px}
+.d.stale{background:transparent}
+.d[data-evidence]{cursor:pointer}
+.d[data-prov=rule]{outline:1px dashed var(--dim);outline-offset:1px}
+.d[data-prov=asserted]{outline:1px dotted var(--dim);outline-offset:1px}
+.goal{padding:6px 20px 14px}
+.goal p{margin:0 0 6px}
+.goal div{display:flex;gap:8px;align-items:center;color:var(--dim);padding:2px 0}
+.goal .with{display:block;color:var(--dim);font-size:11px;padding:0 0 2px 17px;overflow-wrap:anywhere}
+.health{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);cursor:pointer;display:block;color:var(--dim);font-size:11px;text-align:left}
+.health:hover{color:#ccc}
+.health b{color:var(--fg);font-weight:400;font-family:var(--mono);margin-right:4px}
+.orphan{color:#6e7681;font-size:10px;margin-left:2px;font-family:var(--mono)}
+
+.center{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:35px 22px minmax(80px,1fr) 32px 22px 230px;min-width:0;min-height:0;background:var(--bg);position:relative}
+.tabs{display:flex;background:var(--side);overflow-x:auto;overflow-y:hidden}
+.tab{display:flex;align-items:center;gap:7px;padding:0 6px 0 12px;border-right:1px solid var(--line);border-top:1px solid transparent;color:#9d9d9d;white-space:nowrap}
+.tab.on{background:var(--bg);color:#fff;border-top-color:var(--blue)}
+.tab button{height:100%}
+.crumbs{padding:2px 16px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor{display:grid;grid-template-columns:92px minmax(0,1fr);min-height:0;font:14px/20px var(--mono);position:relative}
+.editor.empty{display:grid;grid-template-columns:1fr;place-items:center;font:14px system-ui;color:var(--dim)}
+.gutter{overflow:hidden;position:relative}
+.gl{height:20px;display:grid;grid-template-columns:44px 40px;gap:4px;align-items:center}
+.gl b{font-weight:400;color:#6e7681;text-align:right} .gl.cur b{color:#ccc}
+.gl .dots{gap:3px} .gl .d{width:8px;height:8px}
+.code{position:relative;min-width:0}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:0 12px 40px 4px;font:inherit;white-space:pre;tab-size:2;letter-spacing:0;font-variant-ligatures:none}
+.code pre{overflow:hidden;pointer-events:none;color:#d4d4d4}
+.code textarea{background:transparent;color:transparent;caret-color:#fff;border:0;outline:0;resize:none;overflow:auto}
+.code textarea::selection{background:rgba(38,79,120,.7)}
+.ln{display:block;height:20px;min-width:max-content}
+.ln.cur{box-shadow:inset 0 1px #303030,inset 0 -1px #303030}
+.ghost{color:#7d7d7d;font-style:italic}
+.gtag{font:600 9px/1.5 var(--mono);color:var(--dim);border:1px solid #3c3c3c;border-radius:8px;padding:0 5px;margin-left:8px;font-style:normal;vertical-align:1px}
+.efoot{position:absolute;left:96px;right:12px;bottom:0;height:20px;line-height:20px;font-size:11px;color:var(--dim);background:var(--bg);pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:4px}
+.k{color:#569cd6}.c{color:#c586c0}.s{color:#ce9178}.n{color:#b5cea8}.f{color:#dcdcaa}.t{color:#4ec9b0}.v{color:#9cdcfe}.m{color:#6a9955}
+
+.panel{border-top:1px solid var(--line);background:var(--side);display:grid;grid-template-rows:35px minmax(0,1fr);min-height:0}
+.ptabs{display:flex;gap:22px;padding:0 16px;overflow-x:auto;min-width:0}
+.panel{grid-template-columns:minmax(0,1fr)}
+.ptabs button{font-size:11px;color:#9d9d9d;border-bottom:1px solid transparent}
+.ptabs button.on{color:#fff;border-bottom-color:var(--blue)}
+.pbody{overflow:auto;padding:4px 16px 14px}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:3px 14px 3px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}
+th{color:var(--dim)}
+td code{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.ok{color:var(--pass)} .bad{color:var(--fail)} .dim{color:var(--dim)}
+.link{color:#4daafc}
+.insp .pad{padding:0 16px 16px}
+.insp h4{margin:4px 0 2px;font:600 14px var(--mono);overflow-wrap:anywhere}
+.check{display:grid;grid-template-columns:20px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}
+.check .d{margin-top:4px}
+.check p{margin:0;color:var(--dim)}
+.btn{display:block;width:100%;background:var(--blue);color:#fff;padding:5px 10px;border-radius:2px;margin-top:10px;text-align:center}
+.btn:disabled{opacity:.45;cursor:default}
+.field{width:100%;background:#313131;border:1px solid #3c3c3c;padding:4px 6px;margin:3px 0 6px;border-radius:2px}
+textarea.field{font-family:var(--mono);font-size:12px;resize:vertical;min-height:48px}
+.status{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden}
+.presence{align-self:stretch;padding:0 10px;margin-left:-10px;display:flex;align-items:center;background:#313131;flex:none}
+.presence:hover{background:#3a3a3a}
+body.engaged .presence{background:var(--blue);color:#fff}
+.presence[data-state=reviewing]{background:#313131;color:#fff}
+.budget{font:11px var(--mono);letter-spacing:2px;color:var(--none);flex:none}
+.budget b{font-weight:400;color:var(--blue)}
+.spacer{flex:1}
+
+/* ---------- inspector: skills, rules, scope ---------- */
+.sec{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:15px 0 4px;padding-top:10px;border-top:1px solid var(--line);font:700 10px/1 system-ui;letter-spacing:.09em;color:#9d9d9d}
+.sec .icon{font-size:14px;width:20px;height:18px;line-height:16px}
+.chk{display:grid;grid-template-columns:15px minmax(0,1fr) auto;gap:7px;align-items:start;padding:4px 0;cursor:pointer;color:var(--fg);font-size:12px}
+.chk input{width:13px;height:13px;margin:2px 0 0;accent-color:var(--blue);cursor:pointer;flex:none}
+.chk span{overflow-wrap:anywhere}
+.tag{font:600 9px/1.5 var(--mono);color:var(--dim);border:1px solid #3c3c3c;border-radius:8px;padding:0 5px;margin-top:1px;white-space:nowrap}
+.rulescroll{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:3px;background:#1b1b1b;padding:7px 9px}
+.rulescroll p{margin:0 0 7px;font-size:12px;color:#bdbdbd;overflow-wrap:anywhere}
+.rulescroll p:last-child{margin-bottom:0}
+.rulescroll b{color:#7d8590;font-family:var(--mono);font-size:10px;margin-right:5px}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:start;padding:5px 0;border-bottom:1px solid #232323;font-size:12px}
+.rule:last-child{border-bottom:0;padding-bottom:0}
+.rule .txt{color:#bdbdbd;overflow-wrap:anywhere}
+.rule .txt b{color:#7d8590;font-family:var(--mono);font-size:10px;margin-right:5px}
+.rule[data-state=muted] .txt{color:#6e7681;text-decoration:line-through}
+.rule[data-state=archived] .txt{color:#6e7681}
+.rule .ops{display:flex;gap:1px;align-items:start}
+.rule .ops button{color:var(--dim);font-size:11px;padding:0 3px;line-height:14px;border-radius:2px}
+.rule .ops button:hover{color:#fff;background:#313131}
+.rule .meta{display:flex;gap:4px;align-items:center;margin-top:3px;flex-wrap:wrap}
+.chips{display:flex;gap:4px;margin:2px 0 6px}
+.chip{font-size:11px;padding:2px 9px;border:1px solid #3c3c3c;border-radius:10px;color:var(--dim);white-space:nowrap}
+.chip:hover{color:#fff;border-color:#555}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip.tiny{font-size:9px;padding:0 5px;border-radius:8px;font-family:var(--mono)}
+.chip.tiny.on{background:none;border-color:var(--blue);color:#4daafc}
+.chip.tiny[data-state=active]{border-color:var(--blue);color:#4daafc}
+.chip.tiny[data-state=muted]{color:#6e7681}
+.chip.tiny[data-state=archived]{color:#6e7681;border-style:dashed}
+.chip:disabled{opacity:.5;cursor:default}
+.addrow{display:flex;gap:4px;margin-top:6px}
+.addrow[hidden]{display:none}
+.addrow .field{margin:0;height:24px;min-width:0}
+.btn.sm{width:auto;margin:0;padding:3px 10px;font-size:11px;flex:none}
+.note{border-left:2px solid var(--blue);background:#1b1b1b;padding:6px 9px;margin:0 0 10px;font-size:12px;color:#cfcfcf;border-radius:0 3px 3px 0;overflow-wrap:anywhere}
+.note.bad{border-left-color:var(--fail)}
+.note.ok{border-left-color:var(--pass)}
+.mini{font-size:11px;color:var(--dim);margin:4px 0 2px;line-height:1.45}
+.skill{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;padding:3px 0}
+.skill .nm{font-size:12px;overflow-wrap:anywhere}
+.skill .lv{display:flex;gap:2px}
+.skill .lv button{font-size:9px;padding:1px 5px;border:1px solid #3c3c3c;border-radius:8px;color:var(--dim);font-family:var(--mono)}
+.skill .lv button.on{border-color:var(--blue);color:#4daafc}
+.skill .lv button:hover{color:#fff}
+.spark{display:flex;gap:2px;margin:5px 0 2px;flex-wrap:wrap}
+.spark i{width:3px;height:10px;display:block;background:var(--none);border-radius:1px}
+.spark i.pass{background:var(--pass)} .spark i.fail{background:var(--fail)}
+.ring{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;flex:none;background:conic-gradient(var(--pass) var(--pct,0%),#3c3c3c 0)}
+.ring .dots{background:var(--side);border-radius:50%;padding:3px;gap:2px}
+.ring .dots .d{width:6px;height:6px;border-width:1px;outline:none!important}
+.scopetree{font-size:11px;color:var(--dim);font-family:var(--mono);padding:2px 0 4px;overflow-wrap:anywhere}
+.scopetree button{color:var(--dim);font-family:var(--mono);font-size:11px;padding:1px 0}
+.scopetree button:hover{color:#fff}
+.scopetree button.on{color:#4daafc}
+.scopetree i{font-style:normal;color:#6e7681}
+
+/* ---------- ask bar ---------- */
+.askbar{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);background:var(--side);padding:0 12px;min-width:0}
+body.engaged .askbar{border-top-color:#2f4a63}
+.askctx{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;max-width:44%;flex:none}
+.askctx b{color:#d0d0d0;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.askbar input{flex:1;min-width:0;background:#242424;border:1px solid #3c3c3c;border-radius:3px;padding:4px 9px;font-size:12px}
+.askbar input:focus{border-color:var(--blue);outline:0}
+.askbar .go{font-size:11px;color:var(--dim);border:1px solid #3c3c3c;border-radius:3px;padding:3px 9px;flex:none}
+.askbar .go:hover{color:#fff;border-color:#555;background:var(--hover)}
+.askhints{display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--side);border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;white-space:nowrap}
+.askhints .chip{font-size:10px;padding:1px 8px}
+.askhints .lbl{font-size:10px;color:#6e7681;letter-spacing:.06em;flex:none}
+
+/* ---------- overlays: evidence, diff ---------- */
+.evid{position:absolute;z-index:20;left:50%;top:54px;transform:translateX(-50%);width:min(540px,94%);max-height:70%;overflow:auto;background:var(--side);border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.55);padding:12px 16px;font-size:12px}
+.evid[hidden]{display:none}
+.evid h5{margin:0 0 4px;font:600 13px var(--mono);color:#e6e6e6;overflow-wrap:anywhere}
+.evid .sub{color:var(--dim);margin:0 0 8px}
+.evid p{margin:0 0 8px;color:#cfcfcf;overflow-wrap:anywhere}
+.evid ul{margin:2px 0 10px;padding-left:16px;color:#cfcfcf}
+.evid li{margin:2px 0;overflow-wrap:anywhere}
+.evid .x{position:absolute;right:8px;top:6px;color:var(--dim);font-size:15px;width:22px;height:20px;border-radius:3px}
+.evid .x:hover{background:#313131;color:#fff}
+.evid .prov{font:11px var(--mono);color:#6e7681;border-top:1px solid var(--line);padding-top:6px;margin-top:8px}
+.diff{font:12px/18px var(--mono);white-space:pre-wrap;background:#1b1b1b;border:1px solid var(--line);border-radius:3px;padding:8px 10px;margin:4px 0 10px;max-height:260px;overflow:auto;overflow-wrap:anywhere}
+.diff div{display:block}
+.diff .add{color:var(--pass)} .diff .del{color:var(--fail)} .diff .ctx{color:#6e7681}
+.mdprev{font:12px/1.5 var(--mono);white-space:pre-wrap;background:#1b1b1b;border:1px solid var(--line);border-radius:3px;padding:8px 10px;margin:4px 0 10px;max-height:260px;overflow:auto;color:#cfcfcf}
+.torow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}
+.torow .chip{cursor:pointer}
+
+@media(max-width:1050px){.body,.body.noinsp{grid-template-columns:48px 240px minmax(0,1fr) 0}.body.noside,.body.noside.noinsp{grid-template-columns:48px 0 minmax(0,1fr) 0}.insp{display:none;position:absolute;right:0;top:0;bottom:0;width:290px;background:var(--side);z-index:15;box-shadow:-8px 0 24px rgba(0,0,0,.45)}.body.showinsp .insp{display:block}}
+@media(max-width:650px){.menu{display:none}.title{grid-template-columns:1fr}.body,.body.noinsp{grid-template-columns:48px 160px minmax(0,1fr) 0}.editor{grid-template-columns:78px minmax(0,1fr)}.gl{grid-template-columns:32px 38px}.row .mth+.name{font-size:12px}.askctx{max-width:40%}.efoot{left:82px}.status{gap:8px}}
+</style>
+</head>
+<body>
+<div class="title"><div class="menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span></div><div class="command" id="projectName">shop-checkout</div><div></div></div>
+<div class="body" id="body">
+  <nav class="activity">
+    <button id="tSide" aria-label="Toggle explorer" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM8 7H4v14h12v-4"/></svg></button>
+    <button id="tInsp" aria-label="Toggle Tridot inspector" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/></svg></button>
+  </nav>
+  <aside>
+    <div class="vtitle"><span>EXPLORER</span><button class="icon" id="newFile" title="New file in the selected folder" aria-label="New file">＋</button></div>
+    <div class="section">SHOP-CHECKOUT</div>
+    <div id="tree"></div>
+    <div class="section" id="tutsec" hidden>TUTORIAL</div>
+    <div id="tut" hidden></div>
+    <div class="section">PROJECT GOAL</div>
+    <div class="goal" id="goal"></div>
+  </aside>
+  <div class="center" id="center">
+    <div class="tabs" id="tabs"></div>
+    <div class="crumbs" id="crumbs"></div>
+    <div class="editor" id="editor"></div>
+    <div class="askbar" id="askbar">
+      <span class="askctx" id="askctx"></span>
+      <input id="ask" autocomplete="off" spellcheck="false" aria-label="Ask Tridot in the current context" placeholder="Ask…">
+      <button class="go" id="askGo">Ask</button>
+    </div>
+    <div class="askhints" id="askhints"></div>
+    <div class="panel"><div class="ptabs" id="ptabs"></div><div class="pbody" id="pbody"></div></div>
+    <div class="evid" id="evid" hidden></div>
+  </div>
+  <aside class="insp"><div class="vtitle"><span>TRIDOT</span></div><div class="pad" id="insp"></div></aside>
+</div>
+<div class="status">
+  <button class="presence" id="presence" data-state="resting" aria-label="Session: resting. Activate to start a session.">○ Resting</button>
+  <span class="budget" id="budget" title="Proposal budget this session"></span>
+  <button class="chip tiny" id="endSession" hidden aria-label="End the session and show the closeout">End session</button>
+  <span class="chips" id="humans" style="margin:0"></span>
+  <span id="counts" class="dim"></span>
+  <span class="spacer"></span><span id="pos"></span><span>Spaces: 2</span><span id="lang"></span><span title="Suggestions and intent reading are scripted in this preview">MVP preview</span>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const J=JSON.stringify, IDLE=10000;
+const GOALS_FILE='goals.json';
+const CALC='src/cart/PriceCalculator.js',PAY='src/payment/PaymentService.js',DOC='docs/checkout.md';
+const BASE_GOALS={
+ G1:{text:'The order total is correct',witness:'total returns 180 with SAVE10 on a 200 cart'},
+ G2:{text:'Valid discounts apply',witness:'applyDiscount reduces 200 to 180 with SAVE10'},
+ G3:{text:'Invalid payments are rejected',witness:'charge(0) returns {status:"rejected"}'}};
+const goalsJSON=o=>JSON.stringify(o,null,2)+'\n';
+
+function shopData(){
+ const files={};
+ files[CALC]="export class PriceCalculator {\n  constructor(coupons) {\n    this.coupons = coupons;\n  }\n\n  subtotal(items) {\n    return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n  }\n\n  applyDiscount(subtotal, code) {\n\n  }\n\n  total(items, code) {\n    const base = this.subtotal(items);\n    return this.applyDiscount(base, code);\n  }\n}\n";
+ files[PAY]="export class PaymentService {\n  constructor(gateway) {\n    this.gateway = gateway;\n  }\n\n  charge(amount) {\n\n    this.gateway.charge(amount);\n    return { status: \"paid\" };\n  }\n}\n";
+ files[DOC]="# Checkout\n\nG1: `total` calculates the order amount.\nG2: `applyDiscount` handles coupon codes.\n\n";
+ const goals={};for(const k in BASE_GOALS)goals[k]={...BASE_GOALS[k]};
+ files[GOALS_FILE]=goalsJSON(goals);
+ return {goals,files,folders:['src','src/cart','src/payment','docs'],
+  examples:{
+   [CALC+'#subtotal']:[{in:[[{price:60,qty:2},{price:80,qty:1}]],out:200},{in:[[]],out:0}],
+   [CALC+'#applyDiscount']:[{in:[200,'SAVE10'],mock:{percent:10},out:180},{in:[200,'NOPE'],mock:null,out:200},{in:[50,'HUGE'],mock:{percent:150},out:0}],
+   [CALC+'#total']:[{in:[[],'SAVE10'],out:180}],
+   [PAY+'#charge']:[{in:[180],out:{status:'paid'}},{in:[0],out:{status:'rejected'}}]},
+  goalOf:{subtotal:'G1',total:'G1',applyDiscount:'G2',charge:'G3'}};
+}
+function tutorialData(){
+ const files={};
+ files['src/hello/Greeter.js']='export class Greeter {\n  greet(name) {\n    return "hi " + name;\n  }\n}\n';
+ files['src/hello/Formatter.js']='export class Formatter {\n  format(value) {\n    console.log(value);\n    return String(value);\n  }\n}\n';
+ files['docs/hello.md']='# Hello\n\nG1: `greet` returns a greeting.\n\n';
+ const goals={};for(const k in BASE_GOALS)goals[k]={...BASE_GOALS[k]};
+ files[GOALS_FILE]=goalsJSON(goals);
+ return {goals,files,folders:['src','src/hello','docs'],
+  examples:{'src/hello/Greeter.js#greet':[{in:['Ada'],out:'hello Ada'}]},
+  goalOf:{greet:'G1',format:'G1'}};
+}
+
+const EXAMPLE_OF={
+ subtotal:{in:[[{price:5,qty:2}]],out:10},
+ applyDiscount:{in:[100,'SAVE10'],mock:{percent:10},out:90},
+ total:{in:[[{price:50,qty:1}],'NONE'],out:50},
+ charge:{in:[10],out:{status:'paid'}},
+ greet:{in:['Ada'],out:'hello Ada'},
+ format:{in:[3],out:'3'}};
+/* each step: [trigger regex, code, plain-language label used for pseudocode] */
+const STEPS={
+ applyDiscount:[
+  [/coupons\.lookup/,'const found = this.coupons.lookup(code);','Look up the coupon by code'],
+  [/!\s*found/,'if (!found) return subtotal;','Return the subtotal when no coupon matches'],
+  [/found\.percent/,'const reduced = subtotal * (1 - found.percent / 100);','Reduce the subtotal by the coupon percent'],
+  [/Math\.max/,'return Math.max(0, reduced);','Never go below zero']],
+ charge:[
+  [/amount\s*<=\s*0/,'if (amount <= 0) return { status: "rejected" };','Reject amounts that are zero or negative']]};
+
+/* ---------- skills, rules and scope: the parts that steer the agent ---------- */
+const SKILLS=[
+ {id:'S1',name:'Read file names and locations',dot:0,level:'suggest',cost:1},
+ {id:'S2',name:'Mock dependencies in isolation',dot:0,level:'suggest',cost:2},
+ {id:'S3',name:'Respect folder boundaries',dot:1,level:'suggest',cost:1},
+ {id:'S4',name:'Enforce the active rules',dot:1,level:'suggest',cost:2},
+ {id:'S5',name:'Align work with the project goal',dot:2,level:'suggest',cost:2},
+ {id:'S6',name:'Write pseudocode before code',dot:2,level:'suggest',cost:1}];
+const skillLevel=id=>(SKILLS.find(s=>s.id===id)||{}).level||'observe';
+const skillAtLeast=(id,lvl)=>{const o={observe:0,suggest:1,apply:2};return o[skillLevel(id)]>=o[lvl]};
+
+let rules=[
+ {id:'R1',scope:'project',text:'Every element must serve the project goal.',deny:[],pack:'core',priority:100,state:'active',exclude:[]},
+ {id:'R2',scope:'src/cart',text:'Cart code must not reach into payment or the network.',test:s=>/gateway|PaymentService|fetch\s*\(/.test(s),deny:['payment','gateway','fetch','network'],pack:'core',priority:100,state:'active',exclude:[]},
+ {id:'R3',scope:'src/payment',text:'Payment must not calculate prices.',test:s=>/coupons|subtotal\s*\(/.test(s),deny:['coupon','subtotal','price','discount'],pack:'core',priority:100,state:'active',exclude:[]},
+ {id:'R4',scope:'project',text:'No console.log left in shipped code.',test:s=>/console\.log/.test(s),deny:['console.log'],pack:'core',priority:100,state:'active',exclude:[]},
+ {id:'R5',scope:'docs',text:'Docs must name the goal ids they cover.',deny:[],pack:'core',priority:100,state:'active',exclude:[]},
+ {id:'R6',scope:'src/cart',text:'Never hardcode a discount percent.',test:s=>/percent\s*=\s*\d/.test(s),deny:[],pack:'core',priority:100,state:'active',exclude:[]}];
+let ruleSeq=6, skillSeq=6, scopeLevel='file', adding='', note='', noteKind='', noteFor='';
+const scopeRank={project:0,folder:1,file:2};
+const scopeOfRule=r=>r.scope==='project'?0:Object.keys(files).includes(r.scope)?2:1;
+function ruleApplies(r,path){
+ if((r.exclude||[]).some(x=>x&&(path===x||path.startsWith(x.replace(/\/$/,'')+'/'))))return false;
+ if(r.scope==='project')return true;
+ if(r.scope===path)return scopeRank[scopeLevel]>=2;
+ return !!path&&path.startsWith(r.scope+'/')&&scopeRank[scopeLevel]>=1;
+}
+const activeRules=path=>rules.filter(r=>r.state==='active'&&ruleApplies(r,path||''));
+
+/* ---------- project state ---------- */
+let project='shop';
+let P=shopData();
+let files=P.files, folders=P.folders, examples=P.examples, goalOf=P.goalOf, goals=P.goals;
+const intents={};          /* new files: what the developer confirmed */
+const done={};             /* method id -> body at the moment it was marked complete */
+let results={},open=[CALC],active=CALC,selFolder='src/cart',panel='results',cursor=0,creating=false;
+const expanded=new Set([...folders,CALC,PAY]);
+const trail=[];
+let version=0, staleFiles=new Set(), history={}, greenTimes={}, firstSeen={}, doneChecks={}, checkState={};
+let ledger=[], contracts={}, mutationOn=false, fuzzResult={};
+let pendingDiff=null, askPending=null, lastProposed=null, strokeSeq=0, overridesLogged=new Set();
+let presence={humans:[{name:'You',state:'resting'}]};
+let session={active:false,startedAt:0,budget:5,spent:0,skillSpent:0,accepted:0,rejected:0};
+let packsOn={core:true,tests:false,docs:false,generated:false};
+let showAllPacks=false;
+const log=(t,x)=>{
+ const e={ts:new Date().toLocaleTimeString('en-GB'),text:t};
+ if(x&&x.path)e.snapshot={path:x.path,content:files[x.path]};
+ trail.unshift(e); if(trail.length>120)trail.pop();
+ if(panel==='trail')paintPanel();
+};
+const base=p=>p.split('/').pop(), dir=p=>p.split('/').slice(0,-1).join('/'), isMd=p=>p.endsWith('.md');
+const now=()=>Date.now();
+
+/* ---------- reading the code ---------- */
+function methods(path){
+ if(!files[path]||isMd(path)||path===GOALS_FILE)return [];
+ const lines=files[path].split('\n'),out=[];
+ for(let i=0;i<lines.length;i++){
+  const m=lines[i].match(/^\s+(?:async\s+)?([A-Za-z_]\w*)\s*\(([^)]*)\)\s*\{/);
+  if(!m||['if','for','while','switch','catch','constructor','function'].includes(m[1]))continue;
+  let depth=0,end=i;
+  for(;end<lines.length;end++){
+   const clean=lines[end].replace(/(["'`])(?:\\.|(?!\1).)*\1|\/\/.*$/g,'');
+   depth+=(clean.match(/\{/g)||[]).length-(clean.match(/\}/g)||[]).length;
+   if(depth<=0)break;
+  }
+  const block=lines.slice(i,end+1).join('\n');
+  out.push({name:m[1],args:m[2].split(',').map(a=>a.trim()).filter(Boolean),start:i,end,body:block.slice(block.indexOf('{')+1,block.lastIndexOf('}')),id:path+'#'+m[1]});
+  i=end;
+ }
+ return out;
+}
+const className=p=>(files[p].match(/class\s+(\w+)/)||[])[1];
+const elements=()=>{
+ const out=[];
+ for(const p of Object.keys(files)){
+  if(p===GOALS_FILE)continue;
+  if(isMd(p)){out.push({id:p,path:p,name:base(p),kind:'file'});continue}
+  for(const m of methods(p))out.push({id:m.id,path:p,name:m.name,kind:'method',m})
+ }
+ return out;
+};
+const elementPath=id=>id.includes('#')?id.split('#')[0]:id;
+
+/* ---------- goals.json ---------- */
+function parseGoals(text){
+ try{
+  const o=JSON.parse(text);
+  if(!o||typeof o!=='object'||Array.isArray(o))return {ok:false,error:'goals.json must be an object keyed G1, G2, …'};
+  const keys=Object.keys(o);
+  const bad=keys.filter(k=>!o[k]||typeof o[k]!=='object'||typeof o[k].text!=='string'||!o[k].text.trim());
+  if(bad.length)return {ok:false,error:'Every goal needs a text: '+bad.join(', ')};
+  const missingWitness=keys.filter(k=>typeof o[k].witness!=='string'||!o[k].witness.trim());
+  return {ok:true,val:o,keys,missingWitness};
+ }catch(x){return {ok:false,error:'Not valid JSON: '+x.message}}
+}
+function syncGoals(){
+ const p=parseGoals(files[GOALS_FILE]||'');
+ if(p.ok){
+  goals={};for(const k of p.keys)goals[k]={text:p.val[k].text,witness:p.val[k].witness||''};
+ }
+ return p;
+}
+const goalText=g=>goals[g]?.text||'';
+const goalWitness=g=>goals[g]?.witness||'';
+
+/* ---------- mock contracts ---------- */
+function parseContract(text){
+ const t=(text||'').trim(); if(!t)return null;
+ try{
+  const o=JSON.parse(t);
+  if(!o||typeof o!=='object'||!Array.isArray(o.accepts)||typeof o.returns!=='string')return {ok:false,error:'Contract needs accepts[] and returns.'};
+  return {ok:true,val:o};
+ }catch(x){return {ok:false,error:'Contract is not valid JSON.'}}
+}
+function fitsContract(c,v){
+ const kinds=c.returns.split('|').map(s=>s.trim());
+ if(v===null||v===undefined)return kinds.includes('null');
+ const t=Array.isArray(v)?'array':typeof v;
+ return kinds.some(k=>k===t||(k==='object'&&Array.isArray(v)===false&&t==='object'));
+}
+
+/* ---------- pseudocode and mutation ---------- */
+const pseudoLines=body=>body.split('\n').filter(l=>/^\s*\/\/\s*\d+\.\s+/.test(l));
+function pseudoCheck(m){
+ const lines=pseudoLines(m.body);
+ if(!lines.length)return '';
+ const steps=STEPS[m.name]||[];
+ for(let i=0;i<lines.length;i++){
+  const label=lines[i].replace(/^\s*\/\/\s*\d+\.\s*/,'').trim().toLowerCase();
+  const hit=steps.find(s=>String(s[2]).toLowerCase()===label)||steps[i];
+  if(hit&&!hit[0].test(m.body))return `Pseudocode step ${i+1} is not implemented: ${lines[i].replace(/^\s*\/\/\s*/,'')}`;
+ }
+ return '';
+}
+function mutateBody(body){
+ const flips=[[' + ',' - '],[' - ',' + '],[' > ',' >= '],[' < ',' <= '],[' >= ',' > '],[' <= ',' < '],[' && ',' || '],[' === ',' !== '],[' !== ',' === ']];
+ for(const [a,b] of flips){const i=body.indexOf(a);if(i>=0)return body.slice(0,i)+b+body.slice(i+a.length)}
+ return body.replace(/\b(\d+)\b/,n=>String(Number(n)+1));
+}
+const ISOLATED=[['coupons','mocked'],['gateway','mocked'],['subtotal','mocked'],['applyDiscount','mocked'],['lookup','mocked'],['Date','real'],['Math','real'],['JSON','real'],['console','real']];
+function isolation(m){
+ const seen=ISOLATED.filter(([w])=>new RegExp('\\b'+w+'\\b').test(m.body));
+ return seen.length?seen.map(([w,k])=>`${w} (${k})`).join(', '):'nothing external';
+}
+
+/* ---------- isolated runtime ---------- */
+const WORKER=`onmessage=e=>{const d=e.data;try{
+ if(d.type==='unit'){const self={coupons:{lookup:()=>d.mock},gateway:{charge(){}},subtotal:()=>200,applyDiscount:()=>180};
+  const value=new Function(...d.args,'"use strict";'+d.body).apply(self,d.input);postMessage({ok:true,value})}
+ else if(d.type==='parse'){new Function(d.src);postMessage({ok:true})}
+ else if(d.type==='goal'){
+  const C=new Function(d.src+';return '+d.cls)();let value=false;
+  if(d.goal==='G3'){const s=new C({charge(){}});try{value=s.charge(0).status==='rejected'&&s.charge(-5).status==='rejected'&&s.charge(10).status==='paid'}catch{value=false}}
+  else if(d.goal==='G2'){const s=new C({lookup:c=>c==='SAVE10'?{percent:10}:null});try{value=s.applyDiscount(200,'SAVE10')===180}catch{value=false}}
+  else{const s=new C({lookup:c=>c==='SAVE10'?{percent:10}:null});try{value=s.total([{price:60,qty:2},{price:80,qty:1}],'NONE')===200}catch{value=false}}
+  postMessage({ok:true,value})}
+ else if(d.type==='fuzz'){
+  const self={coupons:{lookup:()=>null},gateway:{charge(){}},subtotal:()=>200,applyDiscount:()=>180};
+  const f=new Function(...d.args,'"use strict";'+d.body),out=[];
+  for(const input of d.inputs){try{const value=f.apply(self,input);out.push({ok:true,value:value===undefined?null:value})}catch(x){out.push({ok:false,error:x.message})}}
+  postMessage({ok:true,value:out})}
+}catch(x){postMessage({ok:false,error:x.message})}}`;
+let workerBroken=false;
+function runSync(d){
+ try{
+  const self={coupons:{lookup:()=>d.mock},gateway:{charge(){}},subtotal:()=>200,applyDiscount:()=>180};
+  if(d.type==='parse'){new Function(d.src);return {ok:true}}
+  if(d.type==='unit')return {ok:true,value:new Function(...d.args,'"use strict";'+d.body).apply(self,d.input)};
+  if(d.type==='goal'){
+   const C=new Function(d.src+';return '+d.cls)();let value=false;
+   if(d.goal==='G3'){const s=new C({charge(){}});value=s.charge(0).status==='rejected'&&s.charge(-5).status==='rejected'&&s.charge(10).status==='paid'}
+   else if(d.goal==='G2'){const s=new C({lookup:c=>c==='SAVE10'?{percent:10}:null});value=s.applyDiscount(200,'SAVE10')===180}
+   else{const s=new C({lookup:c=>c==='SAVE10'?{percent:10}:null});value=s.total([{price:60,qty:2},{price:80,qty:1}],'NONE')===200}
+   return {ok:true,value};
+  }
+  if(d.type==='fuzz'){
+   const f=new Function(...d.args,'"use strict";'+d.body),out=[];
+   for(const input of d.inputs){try{out.push({ok:true,value:f.apply(self,input)})}catch(x){out.push({ok:false,error:x.message})}}
+   return {ok:true,value:out};
+  }
+  return {ok:false,error:'Unknown run type'};
+ }catch(x){return {ok:false,error:x.message}}
+}
+function run(msg){
+ if(workerBroken)return Promise.resolve(runSync(msg));
+ return new Promise(res=>{
+  let w,url;
+  try{url=URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'}));w=new Worker(url)}
+  catch{workerBroken=true;return res(runSync(msg))}
+  const end=r=>{clearTimeout(t);try{w.terminate()}catch{}URL.revokeObjectURL(url);res(r)};
+  const t=setTimeout(()=>end({ok:false,error:'Timed out after 1 second'}),1000);
+  w.onmessage=e=>end(e.data);
+  w.onerror=()=>{workerBroken=true;end(runSync(msg))};
+  w.postMessage(msg);
+ });
+}
+const same=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<1e-9:J(a)===J(b);
+
+async function evaluate(){
+ const v=++version,next={},snap=files,stop=()=>v!==version||files!==snap;
+ const staleNow=new Set(staleFiles);
+ for(const path of Object.keys(files)){
+  if(stop())return;
+  const src=files[path];
+  if(src===undefined)continue;
+  if(path===GOALS_FILE){
+   const p=parseGoals(src);
+   const orphans=p.ok?elements().filter(e=>e.kind==='method'&&!goalOf[e.name]).length:0;
+   next[path]={dots:[
+     p.ok?['pass','Valid goals file.']:['fail',p.error],
+     p.ok&&p.missingWitness.length?['fail','Goals without a witness: '+p.missingWitness.join(', ')]:['pass','Every goal names a witness example.'],
+     p.ok&&orphans?['fail',orphans+' method'+(orphans===1?'':'s')+' serve'+(orphans===1?'s':'')+' no goal.']:['pass','Every mapped method has a goal.']],
+    prov:['machine','machine','machine'],stale:staleNow.has(path)};
+   continue;
+  }
+  if(isMd(path)){
+   const names=[...src.matchAll(/`([^`\n]+)`/g)].map(m=>m[1]),all=Object.keys(files).flatMap(methods).map(m=>m.name);
+   const unknown=names.filter(n=>!all.includes(n)),missing=Object.keys(goals).filter(g=>!src.includes(g));
+   next[path]={dots:[
+    !names.length?['none','No code references yet.']:unknown.length?['fail','Unknown reference: '+unknown.join(', ')]:['pass','Every code reference exists.'],
+    !src.trim()?['none','The document is empty.']:/^# .+/.test(src)&&path.startsWith('docs/')?['pass','A titled document inside docs.']:['fail','Expected a titled document inside docs.'],
+    !src.trim()?['none','The document is empty.']:missing.length?['fail','Not covered yet: '+missing.join(', ')]:['pass','All goal criteria are covered.']],
+   prov:['machine','rule','machine'],stale:staleNow.has(path)};
+   continue;
+  }
+  const clean=src.replace(/^export\s+/gm,''),parse=await run({type:'parse',src:clean});
+  if(stop())return;
+  const ruleLevel=skillLevel('S4');
+  const enforced=rules.filter(r=>r.state==='active'&&typeof r.test==='function'&&ruleApplies(r,path))
+   .sort((a,b)=>(b.priority||100)-(a.priority||100));
+  for(const m of methods(path)){
+   const xs=examples[m.id]||[],rows=[],contract=parseContract(contracts[m.id]);
+   for(let k=0;k<xs.length;k++){
+    const x=xs[k];
+    const r=await run({type:'unit',args:m.args,body:m.body,input:x.in,mock:x.mock??null});
+    if(stop())return;
+    let got=r.ok?(r.value===undefined?'undefined':J(r.value)):r.error;
+    let pass=r.ok&&same(r.value,x.out);
+    if(contract&&contract.ok&&x.mock!==undefined&&!fitsContract(contract.val,x.mock)){pass=false;got='mock contract violated'}
+    const row={...x,seed:x.seed??1000+k,got,pass};
+    if(mutationOn){
+     const mb=mutateBody(m.body),mr=await run({type:'unit',args:m.args,body:mb,input:x.in,mock:x.mock??null});
+     if(stop())return;
+     row.weak=mr.ok&&same(mr.value,x.out);
+    }
+    rows.push(row);
+   }
+   const bad=rows.filter(x=>!x.pass).length;
+   const pseudo=m.body.trim()?pseudoCheck(m):'';
+   const d1=!parse.ok?['fail','This file has a syntax error.']:!skillAtLeast('S2','suggest')?['none','Isolation is on observe only.']:
+    pseudo?['fail',pseudo]:!rows.length?['none','No examples yet. Add one in the Runtime panel.']:
+    bad?['fail',`${bad} of ${rows.length} examples fail.`]:['pass',`${rows.length} of ${rows.length} examples pass with mocks.`];
+   const hits=m.body.trim()?enforced.filter(r=>r.test(m.body)):[];
+   for(let i=1;i<hits.length;i++){
+    const key=m.id+':'+hits[i].id+':'+hits[0].id;
+    if(!overridesLogged.has(key)){overridesLogged.add(key);log(`${hits[i].id} overridden by ${hits[0].id} on ${m.name}().`)}
+   }
+   const hit=hits[0]||null;
+   const d2=!m.body.trim()?['none','The method is empty.']:!parse.ok?['fail','The class cannot be parsed.']:
+    ruleLevel==='observe'?['none','Rule enforcement is on observe only.']:
+    hit?['fail',`${hit.id} · ${hit.text}`]:['pass','Fits its class, folder and active rules.'];
+   const g=goalOf[m.name];
+   let d3;
+   if(!g)d3=['fail','Orphan: this method serves no goal. Add it to goals.json or remove it.'];
+   else if(!goals[g])d3=['fail',`${g} is not defined in goals.json.`];
+   else if(!skillAtLeast('S5','suggest'))d3=['none','Goal checking is on observe only.'];
+   else{
+    const r=await run({type:'goal',src:clean,cls:className(path),goal:g});
+    if(stop())return;
+    d3=r.ok&&r.value?['pass',`${g} holds: ${goalText(g)}.`]:['fail',`${g} does not hold yet: ${goalWitness(g)||goalText(g)}`];
+   }
+   next[m.id]={dots:[d1,d2,d3],rows,stale:staleNow.has(path),
+    prov:['machine',(hit?1:enforced.length||(ruleLevel!=='observe'))?'rule':'machine',done[m.id]!==undefined?'asserted':'machine'],
+    overrides:hits.length>1?hits.map(h=>h.id):[]};
+  }
+  const ms=methods(path);
+  const roll=[0,1,2].map(i=>{
+   const pair=ms.map(m=>next[m.id].dots[i]),s=pair.map(d=>d[0]);
+   const st=!parse.ok&&i<2?'fail':s.includes('fail')?'fail':s.length&&s.every(x=>x==='pass')?'pass':'none';
+   return [st,!parse.ok&&i<2?'Syntax error: '+parse.error:!s.length?'No methods yet.':st==='pass'?'All methods pass.':st==='fail'?'At least one method fails.':'Some methods are not checked.'];
+  });
+  next[path]={dots:roll,stale:staleNow.has(path),
+   prov:[0,1,2].map(i=>ms.some(m=>next[m.id].prov[i]==='rule')?'rule':ms.length?'machine':'machine')};
+ }
+ if(v!==version)return;
+ for(const id in done){const m=methods(id.split('#')[0]).find(x=>x.id===id);if(!m||m.body!==done[id]){delete done[id];log(`${id.split('#')[1]} changed and is no longer marked complete.`)}}
+ results=next;
+ const t=now();
+ for(const id in next){
+  if(!next[id].dots)continue;
+  const seq=Array.isArray(next[id].dots[0])?next[id].dots.map(d=>d[0]):next[id].dots;
+  (history[id]??=[]).push(seq); if(history[id].length>24)history[id].shift();
+  firstSeen[id]??=t;
+  const gt=greenTimes[id]||(greenTimes[id]={});
+  if(seq.every(x=>x==='pass')){if(!gt.greenAt)gt.greenAt=t}
+  else gt.greenAt=0;
+ }
+ staleFiles.clear();
+ paintAll();
+ maybeFinishTutorial();
+}
+function folderDots(f){
+ const kids=Object.keys(files).filter(p=>p.startsWith(f+'/'));
+ return [0,1,2].map(i=>{const s=kids.map(p=>results[p]?.dots[i][0]||'none');return s.includes('fail')?'fail':s.length&&s.every(x=>x==='pass')?'pass':'none'});
+}
+const NAMES=['Correctness','Context','Goal'],WORD={pass:'passes',fail:'fails',none:'not checked'};
+function dots(a,id,opts){
+ opts=opts||{};
+ const prov=(a&&!Array.isArray(a)?a.prov:null)||[];
+ const ds=a&&!Array.isArray(a)?a.dots:Array.isArray(a)?a:null;
+ return `<span class="dots">${[0,1,2].map(i=>{
+  let s=ds?.[i]||'none'; if(Array.isArray(s))s=s[0];
+  const real=s==='stale'?'none':s;
+  if(s==='pass'&&opts.stale)s='stale';
+  const p=prov[i],ev=id?` data-evidence="${esc(id)}:${i}"`:'';
+  const lbl=NAMES[i]+' '+WORD[real],cls='d '+s+(p?` prov-${p}`:'');
+  const extra=(p?` data-prov="${p}"`:'')+ev;
+  return opts.asButton
+   ? `<button class="${cls}" role="img" aria-label="${lbl}" title="${NAMES[i]}: ${WORD[real]}"${extra}></button>`
+   : `<span class="${cls}" role="img" ${id?'tabindex="0"':''} aria-label="${lbl}" title="${NAMES[i]}: ${WORD[real]}"${extra}></span>`;
+ }).join('')}</span>`;
+}
+function ringHTML(a,id,opts){
+ const green=(a?.dots||[]).filter(d=>Array.isArray(d)&&d[0]==='pass').length;
+ return `<span class="ring" style="--pct:${Math.round(green/3*100)}%">${dots(a,id,{...(opts||{}),asButton:true})}</span>`;
+}
+const greenCount=a=>(a?.dots||[]).filter(d=>Array.isArray(d)&&d[0]==='pass').length;
+const passes=id=>{const ds=results[id]?.dots||[];return ds.length===3&&ds.every(d=>Array.isArray(d)&&d[0]==='pass')};
+function firedRules(){return [...new Set(Object.values(results).map(r=>r&&Array.isArray(r.dots)&&r.dots[1]&&r.dots[1][0]==='fail'?String(r.dots[1][1]).match(/^(R\d+)/):null).filter(Boolean).map(m=>m[1]))]}
+function sparkHTML(id){
+ const h=history[id]||[];
+ if(h.length<2)return '';
+ return `<div class="spark" title="Last ${h.length} runs">${h.map(seq=>`<i class="${seq.includes('fail')?'fail':seq.every(x=>x==='pass')?'pass':''}"></i>`).join('')}</div>`;
+}
+const isStale=id=>!!(id&&(results[id]?.stale||staleFiles.has(elementPath(id))));
+function timeToGreen(id){
+ const f=firstSeen[id],g=greenTimes[id]?.greenAt;
+ if(!f||!g)return '';
+ const s=Math.max(0,Math.round((g-f)/1000));
+ return ' · green after '+Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
+}
+
+/* ---------- explorer ---------- */
+function paintTree(){
+ if(creating&&$('.newin'))return;
+ let h='';
+ const row=(depth,cls,attr,tw,icon,name,d,staleId,extra)=>`<button class="row ${cls}" ${attr} style="padding-left:${6+depth*10}px"><span class="tw">${tw}</span>${icon}<span class="name">${esc(name)}</span>${extra||''}${dots(d,staleId,{stale:isStale(staleId)})}</button>`;
+ const walk=(parent,depth)=>{
+  if(creating&&selFolder===parent)h+=`<div class="row" style="padding-left:${22+depth*10}px"><input class="newin" aria-label="New file name" placeholder="${parent.startsWith('docs')?'name.md':'Name.js'}"></div>`;
+  folders.filter(f=>dir(f)===parent).forEach(f=>{
+   const o=expanded.has(f);h+=row(depth,selFolder===f?'sel':'',`data-folder="${f}"`,o?'⌄':'›','',base(f),folderDots(f));if(o)walk(f,depth+1)});
+  Object.keys(files).filter(p=>dir(p)===parent).forEach(p=>{
+   const md=isMd(p),o=expanded.has(p),ms=methods(p),isGoals=p===GOALS_FILE;
+   const icon=isGoals?'<span class="fi cls">ƒ</span>':md?'':`<span class="fi ${md?'md':'js'}">${md?'M↓':'JS'}</span>`;
+   h+=row(depth,active===p?'sel':'',`data-file="${p}"`,md||isGoals?'':o?'⌄':'›',icon,base(p),results[p]?.dots,p);
+   if(!md&&!isGoals&&o&&className(p)){
+    h+=row(depth+1,'',`data-file="${p}"`,'⌄','<span class="fi cls">C</span>',className(p),results[p]?.dots);
+    ms.forEach(m=>h+=row(depth+2,'',`data-method="${m.id}"`,'',`<span class="fi mth">ƒ</span>`,m.name,results[m.id]?.dots,m.id,
+      (goalOf[m.name]?'':'<span class="orphan" title="Orphan: this method serves no goal">!</span>')+
+      `<span class="orphan" data-run="${esc(m.id)}" role="button" tabindex="0" aria-label="Run ${esc(m.name)} in isolation" title="Run in isolation">▶</span>`));
+   }
+  });
+ };
+ walk('',0);$('#tree').innerHTML=h;
+ const inp=$('.newin');
+ if(inp){inp.focus();inp.onkeydown=e=>{if(e.key==='Enter')createFile(inp);if(e.key==='Escape'){creating=false;paintTree()}};inp.oninput=()=>{engage();inp.setCustomValidity('')}}
+}
+function createFile(inp){
+ let n=inp.value.trim();if(n&&!/\.\w+$/.test(n))n+=selFolder.startsWith('docs')?'.md':'.js';
+ const p=selFolder+'/'+n;
+ if(!/^[A-Za-z_][\w-]*\.(js|md)$/.test(n)||files[p]!==undefined){inp.setCustomValidity('Use a new name ending in .js or .md');inp.reportValidity();return}
+ creating=false;files[p]='';
+ const stem=n.replace(/\.\w+$/,''),goal=/pay|charge|refund|valid/i.test(p)?'G3':/discount|coupon/i.test(p)?'G2':'G1';
+ const nature=isMd(p)?'Document':/service/i.test(stem)?'Service class':/valid/i.test(stem)?'Validator class':'Class';
+ intents[p]={goal,nature,confirmed:false,text:isMd(p)?`Explain ${stem} for the ${base(selFolder)} area.`:`Handle ${stem.replace(/(Service|Validator)$/,'').toLowerCase()||stem} in the ${base(selFolder)} area.`};
+ log(`You created ${p}.`);openFile(p);$('#body').classList.remove('noinsp');evaluate();
+}
+
+/* ---------- editor ---------- */
+const KW=/^(export|class|constructor|const|let|var|this|new|true|false|null|undefined|function|async)$/,CTRL=/^(return|if|else|for|while|await|throw|try|catch)$/;
+function color(line,md){
+ if(md)return /^#/.test(line)?`<span class="k">${esc(line)}</span>`:esc(line).replace(/`[^`]*`/g,x=>`<span class="s">${x}</span>`);
+ if(/^\s*\/\//.test(line))return `<span class="m">${esc(line)}</span>`;
+ return line.replace(/(\/\/.*$)|((["'`])(?:\\.|(?!\3).)*\3?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)|([&<>])/g,(x,com,str,q,num,word,sym,off)=>{
+  if(com)return `<span class="m">${esc(x)}</span>`;if(str)return `<span class="s">${esc(x)}</span>`;if(num)return `<span class="n">${x}</span>`;if(sym)return esc(x);
+  const c=CTRL.test(x)?'c':KW.test(x)?'k':/^\s*\(/.test(line.slice(off+x.length))?'f':/^[A-Z]/.test(x)?'t':'v';return `<span class="${c}">${x}</span>`});
+}
+function openFile(p,line){
+ if(files[p]===undefined)return;
+ if(!open.includes(p))open.push(p);active=p;selFolder=dir(p)||selFolder;expanded.add(p);
+ dir(p).split('/').filter(Boolean).reduce((a,s)=>{const f=a?a+'/'+s:s;expanded.add(f);return f},'');
+ buildEditor();
+ if(window.innerWidth<=1050)showInsp(true);
+ if(line!==undefined){const t=$('#code'),ls=files[p].split('\n');const pos=ls.slice(0,line+1).join('\n').length;t.focus();t.setSelectionRange(pos,pos);t.scrollTop=Math.max(0,line*20-60);cursor=pos}
+ paintAll();
+}
+function buildEditor(){
+ const e=$('#editor');
+ if(!active){e.className='editor empty';e.innerHTML='Open a file from the Explorer';return}
+ e.className='editor';
+ e.innerHTML='<div class="gutter"><div id="gut"></div></div><div class="code"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div><div class="efoot" id="efoot"></div>';
+ const t=$('#code');t.value=files[active];t.setAttribute('aria-label','Editor: '+active);cursor=0;t.setSelectionRange(0,0);
+ t.onscroll=sync;
+ t.oninput=()=>{
+  files[active]=t.value;cursor=t.selectionStart;dismissed='';strokeSeq++;lastProposed=null;staleFiles.add(active);
+  if(active===GOALS_FILE){const p=syncGoals();if(!p.ok){note=p.error;noteKind='bad';noteFor=active}}
+  engage();paintEditor();paintTree();clearTimeout(timer);version++;timer=setTimeout(evaluate,450);
+ };
+ t.onclick=()=>{cursor=t.selectionStart;strokeSeq++;engage();paintAll()};
+ t.onkeyup=ev=>{if(/Arrow|Home|End|Page/.test(ev.key)){cursor=t.selectionStart;strokeSeq++;engage();paintAll()}};
+ t.onkeydown=ev=>{
+  if((ev.ctrlKey||ev.metaKey)&&ev.key==='s'){ev.preventDefault();evaluate();return}
+  if(ev.ctrlKey&&ev.shiftKey&&ev.key==='Enter'){ev.preventDefault();toggleSession();return}
+  if(ev.key==='Tab'&&!ev.shiftKey){ev.preventDefault();ghost?accept():insert('  ')}
+  else if(ev.key==='Escape'&&ghost){ev.preventDefault();reject()}
+  else if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();const before=t.value.slice(0,t.selectionStart).split('\n').pop();insert('\n'+before.match(/^\s*/)[0]+(/\{\s*$/.test(before)?'  ':''))}
+ };
+}
+function insert(text){const t=$('#code');t.focus();if(!document.execCommand('insertText',false,text)){t.setRangeText(text,t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}}
+function spliceAt(pos,text){const t=$('#code');if(!t)return;t.focus();t.setSelectionRange(pos,pos);if(!document.execCommand('insertText',false,text)){t.setRangeText(text,pos,pos,'end');t.dispatchEvent(new Event('input'))}}
+function insertLines(lines){
+ const t=$('#code');if(!t)return;
+ const pos=t.selectionStart,ls=t.value.slice(0,pos).split('\n'),cur=ls[ls.length-1];
+ const lineStart=pos-cur.length,indent=(cur.match(/^\s*/)||[''])[0];
+ const text=lines.map(l=>indent+l).join('\n')+'\n';
+ t.focus();t.setSelectionRange(lineStart,lineStart);
+ if(!document.execCommand('insertText',false,text)){t.setRangeText(text,lineStart,lineStart,'end');t.dispatchEvent(new Event('input'))}
+}
+function sync(){const t=$('#code');if(!t)return;$('#hl').scrollTop=t.scrollTop;$('#hl').scrollLeft=t.scrollLeft;$('#gut').style.transform=`translateY(${-t.scrollTop}px)`}
+const curLine=()=>files[active]?.slice(0,cursor).split('\n').length-1;
+const curMethod=()=>active&&methods(active).find(m=>curLine()>=m.start&&curLine()<=m.end);
+
+/* ---------- the agent: one step, only while you work ---------- */
+let ghost=null,ready=false,dismissed='',engagedAt=0,pause,timer,restStage=0;
+const originLabel=o=>!o?'—':o.type==='rule'?`rule ${o.id}`:o.type==='step'?`step ${o.id}`:o.type==='ask'?`ask “${o.text||''}”`:o.type==='example'?'runtime example':o.type==='skill'?`skill ${o.id}`:'—';
+const originTag=o=>!o?'':o.type==='rule'?`[rule ${o.id}]`:o.type==='step'?`[step ${o.id}]`:o.type==='ask'?'[ask]':o.type==='example'?'[ex]':'[skill]';
+function suggestion(){
+ const t=$('#code');
+ if(!t||document.activeElement!==t||!ready||presenceState()!=='driving'||t.selectionStart!==t.selectionEnd)return null;
+ if(sessionRemaining()<=0)return null;
+ const ls=files[active].split('\n'),i=curLine(),line=ls[i]??'';
+ if(line.trim())return null;
+ let text,indent=line,origin=null;
+ const it=intents[active],emptyFile=!files[active].trim();
+ if(it&&!it.confirmed)return null;
+ const m=curMethod();
+ if(lastProposed&&lastProposed.id===(m?m.id:active)&&lastProposed.seq===strokeSeq)return null;
+ if(emptyFile&&it){
+  if(!skillAtLeast('S1','suggest'))return null;
+  const stem=base(active).replace(/\.\w+$/,''),cls=stem[0].toUpperCase()+stem.slice(1).replace(/-(\w)/g,(a,c)=>c.toUpperCase());
+  const verb=/refund/i.test(stem)?'refund':/valid/i.test(stem)?'validate':'run';
+  text=isMd(active)?`# ${cls}\n\n${it.goal}: ${goalText(it.goal)}.`:`export class ${cls} {\n  ${verb}(amount) {\n    \n  }\n}`;
+  origin={type:'skill',id:'S1'};
+ }else if(active===GOALS_FILE){
+  if(!files[active].trim()){text='{\n  "G1": { "text": "", "witness": "" }\n}';origin={type:'rule',id:'R1'}}
+ }else if(active===DOC&&!files[active].includes('G3')){
+  text='G3: `charge` rejects invalid amounts.';origin={type:'rule',id:'R5'};
+ }else if(m&&i>m.start&&i<m.end){
+  const step=(STEPS[m.name]||[]).find(s=>!s[0].test(m.body));
+  if(step){text=step[1];origin={type:'step',id:'S6'};if(!indent)indent='    '}
+ }
+ if(!text)return null;
+ const key=active+i+text;
+ if(key===dismissed)return null;
+ return {line:i,text,indent,key,origin};
+}
+function accept(){
+ if(!assertEngaged())return;
+ const g=ghost;if(!g)return;
+ const t=$('#code'),ls=t.value.split('\n');
+ const start=ls.slice(0,g.line).join('\n').length+(g.line?1:0),end=start+ls[g.line].length;
+ const multi=g.text.includes('\n');
+ const next=(ls[g.line+1]??'x').trim();
+ t.setSelectionRange(start,end);
+ log(`You accepted a step in ${base(active)}.`,{path:active});
+ spendBudget(1,'accept',g);
+ insert(multi?g.text:g.indent+g.text+(next&&next!=='}'?'':'\n'+g.indent));
+}
+function reject(){
+ if(!ghost)return;
+ if(!assertEngaged())return;
+ spendBudget(1,'reject',ghost);
+ dismissed=ghost.key;ghost=null;
+ log(`You rejected a step in ${base(active)}.`);
+ paintEditor();paintInsp();
+}
+function spendBudget(n,kind,g){
+ session.spent+=n;
+ if(kind==='accept')session.accepted++; else if(kind==='reject')session.rejected++;
+ ledger.unshift({ts:now(),element:(g&&g.origin&&ghostElement())||active,kind,origin:g?g.origin:null,text:g?g.text:''});
+ if(ledger.length>60)ledger.pop();
+ lastProposed={id:ghostElement(),seq:strokeSeq};
+ paintSession();paintInsp();
+}
+function ghostElement(){const m=curMethod();return m?m.id:active}
+function paintEditor(){
+ const t=$('#code');if(!t)return;
+ ghost=suggestion();
+ const ls=files[active].split('\n'),i=curLine(),md=isMd(active),ms=methods(active);
+ let h=ls.map((l,n)=>`<span class="ln ${n===i?'cur':''}">${ghost&&n===ghost.line?`<span class="ghost">${esc(ghost.indent+ghost.text.split('\n')[0])}</span>${originTag(ghost.origin)?`<span class="gtag">${esc(originTag(ghost.origin))}</span>`:''}`:color(l,md)}</span>`);
+ const extra=ghost?ghost.text.split('\n').slice(1):[];
+ h.splice((ghost?.line??0)+1,0,...extra.map(x=>`<span class="ln ghost">${esc(x)}</span>`));
+ $('#hl').innerHTML=h.join('');
+ $('#gut').innerHTML=ls.map((_,n)=>{const m=ms.find(x=>x.start===n);return `<div class="gl ${n===i?'cur':''}"><b>${n+1}</b>${m?dots(results[m.id]?.dots,m.id,{stale:isStale(m.id),asButton:true}):''}</div>`}).join('');
+ $('#pos').textContent=`Ln ${i+1}, Col ${cursor-files[active].lastIndexOf('\n',cursor-1)}`;
+ const foot=$('#efoot');
+ if(foot){
+  const nm=active===GOALS_FILE?'goals.json':base(active);
+  foot.textContent=!session.active
+   ?`Agent resting · open a session with Ctrl+Shift+Enter to allow steps`
+   :sessionRemaining()<=0?`Session budget spent · end the session to see the closeout`
+   :ghost?`${nm} › ${originLabel(ghost.origin)} · Tab accepts, Esc rejects`
+   :`${nm} › ${isolation(curMethod()||{body:''})}`;
+ }
+ sync();
+}
+
+/* ---------- inspector: dots + skills + rules + scope ---------- */
+const noteHTML=()=>note&&(!noteFor||noteFor===active)?`<div class="note ${noteKind}">${esc(note)}${askChips||''}</div>`:'';
+function showInsp(on){
+ const el=document.querySelector('aside.insp');if(!el)return;
+ el.style.display=window.innerWidth<=1050?(on?'block':'none'):'';
+ $('#tInsp').setAttribute('aria-pressed',window.innerWidth<=1050?String(on):String(!$('#body').classList.contains('noinsp')));
+}
+function oneDot(d,id,i,prov){
+ const s=Array.isArray(d)?d[0]:d;
+ return `<button class="d ${s}" data-evidence="${esc(id)}:${i}" data-prov="${prov||'machine'}" aria-label="${NAMES[i]} ${WORD[s]}" title="${NAMES[i]}: ${WORD[s]}"></button>`;
+}
+function checksTicked(id){const items=doneChecks[id]||[];return items.every((_,i)=>(checkState[id]||[])[i])}
+function completeHTML(id){
+ const ds=results[id]?.dots||[];
+ const allGreen=ds.length===3&&ds.every(d=>Array.isArray(d)&&d[0]==='pass');
+ const why=!allGreen?'Every dot must be green first.':!checksTicked(id)?'Tick every done-check first.':'';
+ const can=allGreen&&checksTicked(id);
+ return `<button class="btn" id="complete" ${done[id]!==undefined||!can?'disabled':''} title="${esc(done[id]!==undefined?'Already complete':why)}">${done[id]!==undefined?'Marked complete':'Mark complete'}</button>`;
+}
+function checksHTML(id){
+ const items=doneChecks[id]||[];
+ return `<div class="sec"><span>DONE CHECKS</span></div>`+
+  (items.length?items.map((t,i)=>`<label class="chk"><input type="checkbox" data-check="${esc(id)}:${i}" ${(checkState[id]||[])[i]?'checked':''}><span>${esc(t)}</span></label>`).join('')+
+   `<p class="mini">All checks must be ticked before you can mark this complete.</p>`
+  :'<p class="mini">No done-checks yet. Write what “done” means, one per line.</p>')+
+  `<div class="addrow"><input class="field" id="chkIn" aria-label="Add a done-check" placeholder="e.g. Handles an empty cart"><button class="btn sm" data-act="addcheck">Add</button></div>`;
+}
+function placeholderHTML(r){
+ const d=(r?.dots||[]).find(x=>Array.isArray(x)&&x[0]==='fail');
+ if(!d)return '';
+ const msg=d[1];
+ if(/examples fail/.test(msg))return '<p class="mini">Open RUNTIME to see the failing example, or fix the code and the dot turns green.</p>';
+ if(/^R\d/.test(msg))return '<p class="mini">The rule names the problem. The RULES list below shows its scope and priority.</p>';
+ if(/does not hold yet/.test(msg))return '<p class="mini">The witness in PROJECT GOAL is what has to pass. Read it, then change the code.</p>';
+ if(/Orphan/.test(msg))return '<p class="mini">Map this method to a goal in goals.json, or delete it.</p>';
+ return '';
+}
+function headHTML(){
+ if(!active)return '<p class="dim">Open a file to see its three dots.</p>';
+ const it=intents[active];
+ if(it&&!it.confirmed){
+  return `<h4>${esc(base(active))}</h4><p>My reading of this new file. Correct it before I help.</p>
+  <p class="dim">Name: ${esc(base(active))}<br>Location: ${esc(dir(active))}<br>Nature: ${it.nature}<br>Goal: ${it.goal}, ${esc(goalText(it.goal))}</p>
+  <label>Purpose<input class="field" id="intent" value="${esc(it.text)}"></label><button class="btn" id="confirm">Confirm purpose</button>`;
+ }
+ const m=curMethod(),id=m?m.id:active,r=results[id];
+ return `<h4>${esc(m?m.name+'()':base(active))}</h4><div class="dim">${esc(m?className(active)+' in '+dir(active):(dir(active)||'project root'))}</div>`+
+  (it?`<p>${esc(it.text)}</p>`:'')+
+  `<div style="display:flex;align-items:center;gap:8px;margin-top:7px">${ringHTML(r,id)}<span class="mini" style="margin:0">${greenCount(r)} of 3 green${timeToGreen(id)}</span></div>`+
+  sparkHTML(id)+
+  [0,1,2].map(i=>{const d=r?.dots[i]||['none','Checking…'];return `<div class="check">${oneDot(d,id,i,r?.prov?.[i])}<div>${NAMES[i]}<p>${esc(Array.isArray(d)?d[1]:d)}</p></div></div>`}).join('')+
+  `<p class="mini">Origin: ${ghost?esc(originLabel(ghost.origin))+(ghost.origin?.rule?' · '+esc(ghost.origin.rule):''):'no suggestion right now'}</p>`+
+  completeHTML(id)+
+  `<p class="dim">${ghost?'Tab accepts the grey step, Esc rejects it.':presenceState()==='driving'?'Put the cursor on an empty line inside a method for the next step.':session.active?'Session paused. Work in the editor to resume.':'Press Ctrl+Shift+Enter to open a session.'}</p>`+
+  checksHTML(id)+placeholderHTML(r);
+}
+function learnedHTML(){
+ const counts={};
+ ledger.filter(l=>l.kind==='reject'&&l.origin&&l.origin.type==='step').forEach(l=>{const w=(l.text||'').split(/\s+/).slice(0,3).join(' ');if(w)counts[w]=(counts[w]||0)+1});
+ const hit=Object.entries(counts).find(([,n])=>n>=3);
+ return hit?`<div class="note">You rejected “${esc(hit[0])}” ${hit[1]} times. Turn it into a rule?<div class="addrow"><button class="btn sm" data-act="learnrule" data-text="${esc(hit[0])}">Add rule</button></div></div>`:'';
+}
+function skillsHTML(){
+ return `<div class="sec"><span>SKILLS</span><button class="icon" data-act="addskill" title="Add a skill" aria-label="Add a skill">＋</button></div>`+
+  SKILLS.map(s=>`<div class="skill"><span class="nm">${esc(s.name)} <i class="tag" title="Feeds dot ${s.dot+1}: ${NAMES[s.dot]}">${['C','X','G'][s.dot]}</i> <i class="tag" title="Costs ${s.cost} budget to raise">${s.cost}</i></span><span class="lv">${['observe','suggest','apply'].map(l=>`<button class="${s.level===l?'on':''}" data-skill="${s.id}" data-level="${l}" title="${l[0].toUpperCase()+l.slice(1)}${l==='observe'?' — read only':''}">${l[0].toUpperCase()}</button>`).join('')}</span></div>`).join('')+
+  `<div class="addrow" ${adding==='skill'?'':'hidden'}><input class="field" id="newSkill" placeholder="e.g. Explain with comments" aria-label="New skill name"><button class="btn sm" data-act="doaddskill">Add</button></div>`+
+  `<p class="mini">Observe reads only, Suggest proposes, Apply writes and enforces. Every level up costs budget.</p>`+learnedHTML();
+}
+const stateWord={active:'on',muted:'muted',archived:'archived'};
+function rulesHTML(){
+ const shown=rules.filter(r=>packsOn[r.pack]||showAllPacks);
+ const reach=rules.filter(r=>r.state!=='active').length;
+ return `<div class="sec"><span>RULE PACKS</span><button class="icon" data-act="addrule" title="Add a rule" aria-label="Add a rule">＋</button></div>`+
+  `<div class="chips">${['core','tests','docs','generated'].map(p=>`<button class="chip ${packsOn[p]?'on':''}" data-pack="${p}" title="Toggle every rule in the ${p} pack">${p}</button>`).join('')}</div>`+
+  `<button class="chip tiny" data-act="allpacks">${showAllPacks?'showing every rule':'show empty packs'}</button>
+  <div class="addrow" style="margin:4px 0 2px"><button class="btn sm" data-act="exportrules" title="Copy this rule pack as JSON">Export</button><button class="btn sm" data-act="importrules" title="Paste a team rule pack">Import</button></div>`+
+  `<div class="rulescroll" style="margin-top:6px">${shown.map(r=>`<div class="rule" data-state="${r.state}"><div><div class="txt"><b>${r.id}</b>${esc(r.text)}</div><div class="meta"><i class="tag">${esc(r.scope)}</i><i class="tag">p${r.priority}</i><i class="tag">${r.pack}</i>${r.from==='team'?'<i class="tag">team</i>':''}${r.state!=='active'?`<i class="tag">${r.state}${r.reason?' · '+esc(r.reason.slice(0,16)):''}</i>`:''}</div></div>`+
+   `<div class="ops">${r.from==='team'?'<button data-dupe="'+r.id+'" title="Duplicate so you can edit it">⧉</button>':`<button data-rstate="${r.id}" title="Cycle state: active, muted, archived">${r.state==='active'?'●':r.state==='muted'?'○':'×'}</button><button data-rprio="${r.id}:up" title="Higher priority">↑</button><button data-rprio="${r.id}:down" title="Lower priority">↓</button>`}</div></div>`).join('')||'<p class="dim">No rules in the visible packs.</p>'}</div>`+
+  (reach?`<p class="mini">${reach} rule${reach===1?' is':'s are'} not active. The trail says why.</p>`:'')+
+  `<div class="addrow" ${adding==='rule'?'':'hidden'}><input class="field" id="newRule" value="${esc(ruleDraft)}" placeholder="Start with “no …” to enforce it" aria-label="New rule"><input class="field" id="newExclude" value="${esc(excludeDraft)}" placeholder="exclude path" aria-label="Exclude path"><button class="btn sm" data-act="doaddrule">Add</button><button class="btn sm" data-act="previewrule" title="Preview against every method">Preview</button></div>`+
+  (previewRule?`<div class="note ${previewRule.bad?'bad':'ok'}">${esc(previewRule.msg)}</div>`:'');
+}
+function scopeTreeHTML(){
+ if(!active)return '<p class="mini">Open a file to see which rules reach it.</p>';
+ const parts=active.split('/');
+ return `<div class="scopetree">${parts.map((s,i)=>{
+  const p=parts.slice(0,i+1).join('/'),lvl=i===parts.length-1?'file':'folder';
+  const probe=lvl==='file'?p:p+'/x';
+  const n=rules.filter(r=>r.state==='active'&&ruleApplies(r,probe)).length;
+  return `<button data-scopeto="${lvl}" class="${scopeLevel===lvl&&lvl!=='folder'?'on':''}" title="${n} rule${n===1?'':'s'} reach ${esc(p)}">${esc(s)}${i<parts.length-1?'/':''}</button>`;
+ }).join('<i> › </i>')}</div>`;
+}
+function scopeHTML(){
+ const eff=activeRules(active);
+ const reach={project:'Project only',folder:'Project + folder',file:'Project + folder + file'}[scopeLevel];
+ return `<div class="sec"><span>SCOPE</span><span class="dim" style="font-weight:400;letter-spacing:0">${esc(reach)}</span></div>`+
+  `<div class="chips">${['project','folder','file'].map(s=>`<button class="chip ${scopeLevel===s?'on':''}" data-scope="${s}">${s[0].toUpperCase()+s.slice(1)}</button>`).join('')}</div>`+
+  scopeTreeHTML()+
+  `<p class="mini">${eff.length?`${eff.length} rule${eff.length===1?'':'s'} reach this element:`:'No rules reach this element.'}</p>`+
+  eff.map(r=>`<label class="chk"><input type="checkbox" data-rule="${r.id}" ${r.state==='active'?'checked':''}><span>${esc(r.text)}</span><i class="tag">${r.id}</i></label>`).join('');
+}
+function paintInsp(){
+ const box=$('#insp');
+ const ae=document.activeElement;
+ if(box.contains(ae)&&(ae.tagName==='INPUT'))return;
+ box.innerHTML=noteHTML()+headHTML()+skillsHTML()+rulesHTML()+scopeHTML();
+}
+
+/* ---------- bottom panel ---------- */
+let resultsFilter='all', ledgerShown=false, previewRule=null, ruleDraft='', excludeDraft='';
+const panelTabs=()=>[['results','TRIDOT RESULTS'],['runtime','RUNTIME'],['trail','TRAIL']]
+ .concat(panels.closeout?[['closeout','SESSION']]:[])
+ .concat(panels.diff?[['diff','DIFF']]:[])
+ .concat(panels.review?[['review','REVIEW']]:[])
+ .concat(panels.devlog?[['devlog','DEVLOG']]:[]);
+let panels={closeout:false,diff:false,review:false,devlog:false};
+const dotWord={pass:'pass',fail:'fail',none:'not checked'};
+function failing(r){return (r?.dots||[]).find(d=>Array.isArray(d)&&d[0]!=='pass')}
+function resultsHTML(){
+ const els=elements();
+ const rows=els.filter(e=>{
+  if(resultsFilter==='non')return failing(results[e.id]);
+  if(resultsFilter==='all')return true;
+  const i={C:0,X:1,G:2}[resultsFilter];
+  const d=results[e.id]?.dots?.[i];
+  return Array.isArray(d)&&d[0]==='fail';
+ });
+ const acc=session.accepted,rej=session.rejected,ratio=acc+rej?Math.round(acc/(acc+rej)*100):0;
+ const noisy=(acc+rej>=4&&ratio<50);
+ return `<div class="torow"><span class="mini" style="margin:0">Filter</span>${[['all','All'],['C','Correctness'],['X','Context'],['G','Goal'],['non','Not green']].map(([k,n])=>`<button class="chip ${resultsFilter===k?'on':''}" data-filter="${k}">${n}</button>`).join('')}</div>`+
+  `<div class="note ${noisy?'bad':'ok'}">Session proposals: ${acc} accepted, ${rej} rejected${acc+rej?` (${ratio}% accepted)`:''}.${noisy?' Noisy: more than half of what I proposed was rejected.':''} ${ledger.length?`<button class="link" data-act="showledger">${ledgerShown?'Hide':'Show'} the reasoning ledger</button>`:''}</div>`+
+  (ledgerShown?`<table><tr><th>Time</th><th>Element</th><th>Proposal</th><th>Origin</th><th>You</th></tr>${ledger.map(l=>`<tr><td class="dim">${new Date(l.ts).toLocaleTimeString('en-GB')}</td><td><code>${esc(String(l.element||''))}</code></td><td><code>${esc(l.text||'')}</code></td><td>${esc(originLabel(l.origin))}</td><td class="${l.kind==='accept'?'ok':'bad'}">${l.kind}</td></tr>`).join('')}</table>`:'')+
+  `<table><tr><th>Element</th><th>Dots</th><th>Marked</th><th>Result</th></tr>${rows.map(e=>{const r=results[e.id],bad=failing(r);
+   return `<tr><td><button class="link" data-open="${esc(e.path)}" ${e.kind==='method'?`data-mline="${esc(e.m.start+1)}"`:''}>${esc(e.kind==='method'?base(e.path)+' › '+e.name:base(e.path))}</button></td><td>${dots(r,e.id,{stale:r?.stale})}</td><td>${done[e.id]!==undefined?'✓':'—'}</td><td class="${bad?'bad':'ok'}">${bad?'✕ '+esc(Array.isArray(bad)?bad[1]:bad):r?'✓ Green':'—'}</td></tr>`}).join('')||'<tr><td colspan="4" class="dim">Nothing matches this filter.</td></tr>'}</table>`;
+}
+function seedsOf(m){return (examples[m.id]||[]).map((x,i)=>x.seed??1000+i).join(', ')}
+function runtimeHTML(){
+ const m=curMethod();
+ if(!m)return '<p class="dim">Put the cursor inside a method to run it in isolation.</p>';
+ const rows=results[m.id]?.rows||[];
+ const contract=contracts[m.id]||'',c=parseContract(contract);
+ const fz=fuzzResult[m.id];
+ return `<div class="torow"><span class="mini" style="margin:0">Isolated: <b style="color:#cfcfcf;font-weight:400">${esc(isolation(m))}</b></span>`+
+  `<button class="chip ${mutationOn?'on':''}" data-act="togglemutation" title="Run each example against a mutated body">Mutation ${mutationOn?'on':'off'}</button>`+
+  `<button class="chip" data-act="fuzz" title="100 random inputs with this seed">Fuzz 100</button>`+
+  `<button class="chip" data-act="rerun" title="Seeds: ${esc(seedsOf(m))}">Re-run · seed ${esc(String((examples[m.id]?.[0]?.seed)??1000))}</button>`+
+  `<button class="chip" data-run="${esc(m.id)}">Run alone</button></div>`+
+  (fz?`<p class="mini ${fz.fail?'bad':'ok'}">Fuzz: ${fz.pass}/${fz.total} inputs ran without throwing.${fz.fail?' '+esc(fz.first):''}</p>`:'')+
+  `<table><tr><th></th><th>Input</th><th>Mock</th><th>Expected</th><th>Got</th><th>Seed</th><th>Weak</th></tr>${rows.map(r=>`<tr><td class="${r.pass?'ok':'bad'}">${r.pass?'✓':'✕'}</td><td><code>${esc(J(r.in))}</code></td><td><code>${r.mock===undefined?'default':esc(J(r.mock))}</code></td><td><code>${esc(J(r.out))}</code></td><td><code>${esc(r.got)}</code></td><td class="dim">${esc(String(r.seed??''))}</td><td class="${r.weak?'bad':'dim'}">${r.weak?'✕ weak':'—'}</td></tr>`).join('')}</table>`+
+  `<p style="margin-top:10px">Mock contract</p><textarea class="field" id="mockC" aria-label="Mock contract JSON" placeholder='{"method":"lookup","accepts":["string"],"returns":"object|null"}'>${esc(contract)}</textarea>`+
+  `<button class="btn" id="saveC" data-act="savecontract" style="display:inline-block;width:auto">Save contract</button> ${c&&!c.ok?`<span class="bad">${esc(c.error)}</span>`:c?`<span class="ok">Contract parsed.</span>`:''}`+
+  `<p>Add an example (JSON)</p><input class="field" id="exIn" style="max-width:280px" placeholder="Inputs, e.g. [100]" aria-label="Inputs"> <input class="field" id="exOut" style="max-width:220px" placeholder="Expected, e.g. 100" aria-label="Expected result"> <button class="btn" id="exAdd" style="display:inline-block;width:auto">Add</button> <span id="exMsg" class="bad"></span>`;
+}
+function trailHTML(){
+ return trail.length?`<table><tr><th>Time</th><th>What happened</th><th></th></tr>${trail.map((e,i)=>`<tr><td class="dim" style="width:90px">${e.ts}</td><td>${esc(e.text)}</td><td>${e.snapshot?`<button class="link" data-restore="${i}">Restore</button>`:''}</td></tr>`).join('')}</table>`:'<p class="dim">Nothing yet.</p>';
+}
+function closeoutHTML(){
+ const red=elements().filter(e=>!passes(e.id));
+ const fired=firedRules();
+ return `<p><b>Session closed</b> · ${session.accepted} accepted, ${session.rejected} rejected, ${sessionRemaining()} of ${session.budget} budget left.</p>`+
+  `<p class="mini">${red.length?`Still red: ${red.length} element${red.length===1?'':'s'} — the next session starts there.`:'Every element is green.'}${fired.length?` Rules that fired: ${fired.join(', ')}.`:''}</p>`+
+  (red.length?`<table><tr><th>Still red</th><th>Dots</th><th>Why</th></tr>${red.slice(0,8).map(e=>{const b=failing(results[e.id]);return `<tr><td><button class="link" data-open="${esc(e.path)}">${esc(e.name)}</button></td><td>${dots(results[e.id],e.id)}</td><td class="bad">${esc(Array.isArray(b)?b[1]:'not checked')}</td></tr>`}).join('')}</table>`:'')+
+  `<div class="torow"><button class="chip" data-act="handoff">Hand off for review</button><button class="chip" data-act="devlog">Write devlog</button></div>`;
+}
+function diffHTML(){
+ if(!pendingDiff)return '<p class="dim">No pending change.</p>';
+ const a=files[pendingDiff.path].split('\n'),b=pendingDiff.next.split('\n');
+ const d=lineDiff(a,b);
+ return `<p class="mini" style="margin:0 0 4px">${esc(pendingDiff.label)} · ${esc(pendingDiff.path)} · origin ${esc(originLabel(pendingDiff.origin))}</p>`+
+  `<div class="diff">${d.map(x=>`<div class="${x.k}">${x.k==='ctx'?'  ':x.k==='add'?'+ ':'- '}${esc(x.t)}</div>`).join('')}</div>`+
+  `<button class="btn" id="applyDiff" style="display:inline-block;width:auto">Apply</button> <button class="link" data-act="canceldiff">Cancel</button> <span class="mini">Ctrl+Enter applies, Esc cancels.</span>`;
+}
+function reviewDraft(){
+ const els=elements(),green=els.filter(e=>passes(e.id)),red=els.filter(e=>!passes(e.id));
+ return ['# Review handoff','',
+  'Session: '+session.accepted+' accepted · '+session.rejected+' rejected · '+(session.budget-sessionRemaining())+' of '+session.budget+' budget used.','',
+  '## Still red ('+red.length+')',...red.map(e=>'- [ ] '+e.path+(e.kind==='method'?' › '+e.name:'')+' — '+((failing(results[e.id])||['','not checked'])[1]||'not checked')),'',
+  '## Green ('+green.length+')',...green.map(e=>'- '+e.path+(e.kind==='method'?' › '+e.name:'')),'',
+  '## Rules that fired',...firedRules().map(r=>'- '+r),'',
+  '## Decisions',...ledger.slice(0,10).map(l=>'- '+l.kind+' · '+(l.text||'').replace(/\n/g,' '))].join('\n');
+}
+function devlogText(){
+ const els=elements(),green=els.filter(e=>passes(e.id));
+ return ['Tridot devlog · '+new Date().toISOString().slice(0,10),'',
+  'Project: '+project,'Session: '+session.accepted+' accepted, '+session.rejected+' rejected','',
+  'Green: '+green.map(e=>e.name||base(e.path)).join(', '),
+  'Still red: '+els.filter(e=>!passes(e.id)).map(e=>e.name||base(e.path)).join(', '),'',
+  'No background writes: every file change in this session was accepted by a developer.'].join('\n');
+}
+function paintPanel(force){
+ $('#ptabs').innerHTML=panelTabs().map(([k,n])=>`<button data-panel="${k}" class="${panel===k?'on':''}">${n}</button>`).join('');
+ const b=$('#pbody');
+ if(!force&&b.contains(document.activeElement)&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;
+ if(panel==='results')b.innerHTML=resultsHTML();
+ else if(panel==='runtime')b.innerHTML=runtimeHTML();
+ else if(panel==='trail')b.innerHTML=trailHTML();
+ else if(panel==='closeout')b.innerHTML=closeoutHTML();
+ else if(panel==='diff')b.innerHTML=diffHTML();
+ else if(panel==='review')b.innerHTML=`<p class="mini">Review draft. Copy it, or save it into the docs folder for the reviewer.</p><div class="mdprev">${esc(reviewDraft())}</div><div class="torow"><button class="chip" data-act="copyreview">Copy</button><button class="chip" data-act="savereview">Save to docs/review.md</button></div>`;
+ else if(panel==='devlog')b.innerHTML=`<p class="mini">Devlog for the commit message. It appears here first, then you can copy it.</p><div class="mdprev">${esc(devlogText())}</div><div class="torow"><button class="chip" data-act="copydevlog">Copy</button></div>`;
+}
+function paintChrome(){
+ $('#tabs').innerHTML=open.map(p=>`<div class="tab ${p===active?'on':''}"><button data-file="${p}">${esc(base(p))}</button>${dots(results[p]?.dots,p,{stale:isStale(p)})}<button class="icon" data-close="${p}" aria-label="Close ${esc(base(p))}">×</button></div>`).join('');
+ $('#crumbs').textContent=active?active.split('/').join(' › ')+(curMethod()?' › '+curMethod().name:''):'';
+ const goalRows=Object.entries(goals).map(([g,o])=>{
+  const name=Object.keys(goalOf).find(n=>goalOf[n]===g),id=name?Object.keys(files).map(p=>p+'#'+name).find(x=>results[x]):null;
+  const dot=name?(results[id]?.dots?.[2]?.[0]||'none'):'none';
+  return `<div><span class="d ${dot}"></span>${g} ${esc(o.text)}</div><div class="with">Witness: ${esc(o.witness||'—')}</div>`;
+ }).join('');
+ $('#goal').innerHTML='<p>Customers can pay the right amount for an order.</p>'+goalRows+`<button class="health" data-filter="non">${healthText()}</button>`;
+ $('#lang').textContent=!active?'':active===GOALS_FILE?'JSON':isMd(active)?'Markdown':'JavaScript';
+}
+function healthText(){
+ const els=elements();let g=0,h=0,f=0,o=0;
+ for(const e of els){
+  const r=results[e.id];
+  if(e.kind==='method'&&!goalOf[e.name])o++;
+  const ds=(r?.dots||[]).map(d=>Array.isArray(d)?d[0]:d);
+  if(ds.includes('fail'))f++; else if(ds.length&&ds.every(x=>x==='pass'))g++; else h++;
+ }
+ return `<b>${g}</b> green · ${h} hollow · <span class="bad">${f}</span> red${o?` · <span class="bad">${o}</span> orphan`:''} — click to filter`;
+}
+function paintSession(){
+ const st=presenceState();
+ const p=$('#presence');
+ p.dataset.state=st;
+ p.textContent=!session.active?'○ Resting':st==='driving'?'● Driving':st==='reviewing'?'◐ Reviewing':'○ Resting';
+ p.setAttribute('aria-label',!session.active?'Session: resting. Activate to start a session.':`Session: ${st}. ${sessionRemaining()} of ${session.budget} proposals left.`);
+ p.title=!session.active?'Start a session (Ctrl+Shift+Enter)':'Pause or resume the session';
+ document.body.classList.toggle('engaged',st==='driving');
+ const left=sessionRemaining();
+ $('#budget').innerHTML=session.active?`<b>${'●'.repeat(left)}</b>${'○'.repeat(Math.max(0,session.budget-left))}`:'';
+ $('#budget').title=`${left} of ${session.budget} proposals left${session.skillSpent?` · ${session.skillSpent} spent on skills`:''}`;
+ $('#endSession').hidden=!session.active;
+ $('#humans').innerHTML=presence.humans.map((h,i)=>`<button class="chip tiny ${h.state==='driving'?'on':''}" data-human="${i}" title="Click to cycle: driving, reviewing, resting">${esc(h.name)} ${h.state}</button>`).join('')+`<button class="chip tiny" data-act="addhuman" aria-label="Add a human">+ human</button>`;
+}
+function paintAll(){paintTree();paintEditor();paintChrome();paintInsp();paintPanel();paintAsk();paintSession()}
+
+/* ---------- evidence overlay ---------- */
+function evidenceFor(id,i){
+ const el=elements().find(e=>e.id===id),r=results[id],d=r?.dots?.[i]||['none','Checking…'];
+ const path=elementPath(id),m=el?.m||methods(path).find(x=>x.id===id);
+ let why=[],prov=r?.prov?.[i]||'machine';
+ if(i===0){
+  const rows=r?.rows||[];
+  const pl=m?pseudoLines(m.body):[];
+  why=pl.map(l=>'Pseudocode: '+l.replace(/^\s*\/\/\s*/,''));
+  why=why.concat(rows.length?rows.map(x=>`${x.pass?'✓':'✕'} ${J(x.in)} → ${x.got} (expected ${J(x.out)})${x.weak?' · weak: the mutation still passes':''}`):['No examples stored for this element.']);
+ }else if(i===1){
+  const hits=rules.filter(x=>x.state==='active'&&typeof x.test==='function'&&ruleApplies(x,path)&&m&&x.test(m.body));
+  why=hits.map(x=>`${x.id} (${x.scope}, priority ${x.priority}): ${x.text}`).concat(enforcedList(path));
+  why=[...new Set(why.length?why:['No rule with a check applies here.'])];
+ }else{
+  const g=goalOf[el?.name];
+  why=g?[`${g}: ${goalText(g)}`,`Witness: ${goalWitness(g)}`]:['No goal is mapped to this method.'];
+ }
+ return {el,d,why,prov,r};
+}
+function enforcedList(path){
+ return rules.filter(r=>r.state==='active'&&ruleApplies(r,path)).map(r=>`${r.id} reaches ${path} at ${r.scope} scope.`).slice(0,4);
+}
+function paintEvidence(){
+ const box=$('#evid');
+ if(!box.dataset.ev){box.hidden=true;return}
+ const [id,i]=box.dataset.ev.split(':');const {el,d,why,prov}=evidenceFor(id,+i);
+ const s=Array.isArray(d)?d[0]:d;
+ box.hidden=false;
+ box.innerHTML=`<button class="x" data-act="closeevid" aria-label="Close evidence">×</button>
+  <h5>${esc(el?el.name:base(id))} · ${NAMES[+i]}</h5>
+  <p class="sub">${esc(id)}</p>
+  <p>${esc(Array.isArray(d)?d[1]:d)} · <span class="${s==='pass'?'ok':s==='fail'?'bad':'dim'}">${WORD[s]||s}</span></p>
+  <ul>${why.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+  <div class="prov">Provenance: ${esc(prov)} — ${prov==='machine'?'from the isolated runtime':prov==='rule'?'from a rule check':'from your confirmation'}.</div>`;
+}
+
+/* ---------- session and presence ---------- */
+function presenceState(){
+ if(!session.active)return 'resting';
+ if(presence.humans.some(h=>h.state==='driving'))return 'driving';
+ if(presence.humans.some(h=>h.state==='reviewing'))return 'reviewing';
+ return 'resting';
+}
+const sessionRemaining=()=>Math.max(0,session.budget-session.spent-session.skillSpent);
+function startSession(){
+ session={active:true,startedAt:now(),budget:5,spent:0,skillSpent:0,accepted:0,rejected:0};
+ presence.humans.forEach(h=>h.state='driving');
+ engagedAt=now();ready=true;note='';askChips='';
+ log('You opened a session. Budget: 5 proposals.');
+ panels.closeout=false;
+ paintAll();
+}
+function endSession(){
+ if(!session.active)return;
+ panels.closeout=true;panel='closeout';
+ log(`You closed the session: ${session.accepted} accepted, ${session.rejected} rejected.`);
+ session.active=false;presence.humans.forEach(h=>h.state='resting');ghost=null;ready=false;pendingDiff=null;panels.diff=false;
+ paintAll();paintPanel(true);
+}
+function toggleSession(){session.active?endSession():startSession()}
+function engage(){
+ engagedAt=now();
+ if(!session.active){paintSession();return}
+ if(presenceState()!=='driving'){presence.humans.forEach(h=>h.state='driving');paintSession()}
+ ready=false;clearTimeout(pause);pause=setTimeout(()=>{ready=true;paintEditor();paintInsp()},500);
+}
+function rest(){
+ if(!session.active)return;
+ if(presenceState()!=='driving')return;
+ presence.humans.forEach(h=>{if(h.state==='driving')h.state='reviewing'});
+ ready=false;ghost=null;clearTimeout(pause);lastProposed=null;
+ log('You paused. The agent stopped proposing.');
+ paintEditor();paintInsp();paintSession();
+}
+setInterval(()=>{
+ if(!session.active)return;
+ const idle=now()-engagedAt;
+ if(presenceState()==='driving'&&idle>IDLE)rest();
+ else if(presenceState()==='reviewing'&&idle>IDLE*2){presence.humans.forEach(h=>{if(h.state==='reviewing')h.state='resting'});paintSession();paintEditor()}
+},1000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()});
+function presenceClick(){
+ if(!session.active){startSession();return}
+ if(presenceState()==='driving'){rest()}
+ else{engage();paintEditor()}
+}
+function assertEngaged(){
+ if(session.active&&presenceState()==='driving'&&sessionRemaining()>0)return true;
+ note=!session.active?'No session is open, so I do not write. Press Ctrl+Shift+Enter to start one.':sessionRemaining()<=0?'The session budget is spent. End the session and open a new one.':'You are resting. Work in the editor first.';
+ noteKind='bad';noteFor=active;askChips='';paintInsp();return false;
+}
+
+/* ---------- ask bar ---------- */
+let askChips='';
+const VERBS=[
+ {v:'outline',re:/^(outline|pseudocode|plan|steps|sketch)\b/i},
+ {v:'guard',re:/^(guard|validate|reject|negative|zero)\b/i},
+ {v:'example',re:/^(example|test|spec|case|seed)\b/i},
+ {v:'explain',re:/^(explain|comment|describe|doc)\b/i},
+ {v:'method',re:/^(?:method|function|add method|add function)\s+(\w+)/i},
+ {v:'rename',re:/^rename\s+(\w+)\s+(?:to\s+)?(\w+)/i},
+ {v:'handoff',re:/^(hand\s?off|review)\b/i}];
+function parseAsk(text){for(const {v,re} of VERBS){const m=text.match(re);if(m)return {verb:v,args:m.slice(1)}}return {}}
+function reply(msg,kind,html){
+ note=msg;noteKind=kind||'';noteFor=active;askChips=html||'';
+ log('Tridot: '+msg);paintInsp();
+}
+function lineDiff(a,b){
+ const n=a.length,m=b.length,dp=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+ for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+ const out=[];let i=0,j=0;
+ while(i<n&&j<m){if(a[i]===b[j]){out.push({k:'ctx',t:a[i]});i++;j++}else if(dp[i+1][j]>=dp[i][j+1]){out.push({k:'del',t:a[i]});i++}else{out.push({k:'add',t:b[j]});j++}}
+ while(i<n)out.push({k:'del',t:a[i++]});
+ while(j<m)out.push({k:'add',t:b[j++]});
+ return out;
+}
+function showDiff(path,next,label,origin){
+ pendingDiff={path,next,label,origin:origin||{type:'ask',text:label}};
+ panels.diff=true;panel='diff';paintPanel(true);
+}
+function applyDiff(){
+ if(!pendingDiff)return;
+ if(!assertEngaged())return;
+ const {path,next,label,origin}=pendingDiff;
+ trail.unshift({ts:new Date().toLocaleTimeString('en-GB'),text:`You applied ${label} in ${path}.`,snapshot:{path,content:files[path]}});
+ files[path]=next;pendingDiff=null;panels.diff=false;panel='trail';
+ log(`You applied the change in ${base(path)}.`);
+ openFile(path);evaluate();
+}
+function cancelDiff(){pendingDiff=null;panels.diff=false;panel='trail';log('You cancelled the pending change.');paintPanel(true)}
+function insertAtLine(path,lineIdx,text){
+ const ls=files[path].split('\n');
+ const pos=ls.slice(0,lineIdx).join('\n').length+(lineIdx?1:0);
+ return files[path].slice(0,pos)+text+files[path].slice(pos);
+}
+function askWithGoal(g){
+ const p=askPending;askPending=null;
+ if(!p)return;
+ const m=curMethod();
+ if(!m){reply('Put the cursor inside a method so I know what to outline.','bad');return}
+ outlineFor(m,g,p.text);
+}
+function outlineFor(m,g,text){
+ const left=(STEPS[m.name]||[]).filter(s=>!s[0].test(m.body));
+ if(!left.length){reply(`${m.name}() has no steps left — it is finished.`,'ok');return}
+ const indent=(files[active].split('\n')[m.start+1]||'').match(/^\s*/)[0]||'    ';
+ const block=left.map((s,i)=>`${indent}// ${i+1}. ${s[2]}`).join('\n')+'\n';
+ showDiff(active,insertAtLine(active,m.start+1,block),`pseudocode for ${m.name}()`,{type:'ask',text:text||'outline'});
+}
+function askAgent(raw){
+ const text=(raw||'').trim();if(!text)return;
+ if(!active){reply('Open a file first — I read the context from what you have open.','bad');return}
+ if(!session.active){reply('No session is open. Press Ctrl+Shift+Enter to start one.','bad');return}
+ if(presenceState()!=='driving'){presence.humans.forEach(h=>h.state='driving');paintSession()}
+ engage();
+ log(`You asked: “${text}”.`);
+ const m=curMethod(),low=text.toLowerCase();
+ const parsed=parseAsk(text);
+ const blocked=activeRules(active).filter(r=>r.deny&&r.deny.length).find(r=>r.deny.some(w=>low.includes(w)));
+ if(blocked&&parsed.verb&&parsed.verb!=='explain'){reply(`Refused: ${blocked.id} (scope: ${blocked.scope}) — ${blocked.text}`,'bad');return}
+ if(!parsed.verb){
+  if(m&&STEPS[m.name])parsed.verb='outline';
+  else if(isMd(active))parsed.verb='explain';
+  else{
+   askPending={text,element:m?m.id:active};
+   reply(`I cannot place “${text}” without a goal. Which goal does it serve?`,'',`<div class="addrow">${Object.keys(goals).map(g=>`<button class="btn sm" data-goalask="${g}" title="${esc(goalText(g))}">${g}</button>`).join('')}</div>`);
+   return;
+  }
+ }
+ if(parsed.verb==='outline'){
+  if(!m){reply('Put the cursor inside a method so I know what to outline.','bad');return}
+  if(!skillAtLeast('S6','suggest')){reply('Raise S6 to Suggest and ask again.','bad');return}
+  outlineFor(m,goalOf[m.name],text);return;
+ }
+ if(parsed.verb==='guard'){
+  if(!m){reply('Put the cursor inside a method to add a guard.','bad');return}
+  const g=(STEPS[m.name]||[]).find(s=>!s[0].test(m.body)&&/return|if/.test(s[1]));
+  if(!g){reply('There is no pending guard for this method.','bad');return}
+  const indent=(files[active].split('\n')[m.start+1]||'').match(/^\s*/)[0]||'    ';
+  showDiff(active,insertAtLine(active,m.end,indent+g[1]+'\n'),`the guard in ${m.name}()`,{type:'ask',text:text});
+  return;
+ }
+ if(parsed.verb==='example'){
+  if(!m){reply('Put the cursor inside a method to add an example.','bad');return}
+  const ex=EXAMPLE_OF[m.name];
+  if(!ex){reply(`I have no example shape for ${m.name}() yet. Add one in the Runtime panel.`,'bad');return}
+  (examples[m.id]??=[]).push({...ex});reply(`Added a runtime example to ${m.name}().`,'ok');evaluate();return;
+ }
+ if(parsed.verb==='explain'){
+  if(m){const indent=(files[active].split('\n')[m.start+1]||'').match(/^\s*/)[0]||'    ';
+   showDiff(active,insertAtLine(active,m.start+1,`${indent}// ${m.name}(): ${goalText(goalOf[m.name])||'serves the project goal'}.\n`),`a comment in ${m.name}()`,{type:'ask',text:text});}
+  else if(isMd(active)){
+   const missing=Object.keys(goals).filter(g=>!files[active].includes(g));
+   if(!missing.length){reply('Every goal is already covered in this document.','ok');return}
+   const line=missing.map(g=>`${g}: ${goalText(g)}.`).join('\n');
+   showDiff(active,files[active].replace(/\s*$/,'')+'\n'+line+'\n','the missing goal lines for '+base(active),{type:'ask',text:text});
+  }
+  else showDiff(active,files[active],`no change in ${base(active)}`,{type:'ask',text:text});
+  return;
+ }
+ if(parsed.verb==='method'){
+  const name=parsed.args[0],cls=className(active);
+  if(!cls){reply('This file has no class to add a method to.','bad');return}
+  const ls=files[active].split('\n');let at=ls.length-1;while(at>=0&&!ls[at].includes('}'))at--;
+  showDiff(active,insertAtLine(active,at,`  ${name}(input) {\n    // ${text}\n    return input;\n  }\n\n`),`${name}() in ${cls}`,{type:'ask',text:text});
+  return;
+ }
+ if(parsed.verb==='rename'){
+  if(!m){reply('Put the cursor inside the method you want to rename.','bad');return}
+  const to=parsed.args[1];
+  if(!/^[A-Za-z_]\w*$/.test(to||'')){reply('Use a valid method name.','bad');return}
+  const ls=files[active].split('\n');const start=m.start,end=m.end;
+  const body=ls.slice(start,end+1).join('\n').replace(new RegExp('\\b'+escRe(m.name)+'\\b','g'),to);
+  showDiff(active,ls.slice(0,start).concat(body.split('\n'),ls.slice(end+1)).join('\n'),`rename ${m.name}() to ${to}()`,{type:'ask',text:text});
+  return;
+ }
+ if(parsed.verb==='handoff'){panels.review=true;panel='review';log('You asked for a review draft.');paintPanel();return}
+ reply(`I cannot place “${text}” as a single step. Try: outline, guard, example, explain, method, rename.`,'bad');
+}
+
+/* ---------- actions ---------- */
+function setSkill(id,level){
+ const s=SKILLS.find(x=>x.id===id);if(!s||s.level===level)return;
+ const order={observe:0,suggest:1,apply:2},up=order[level]-order[s.level];
+ if(up>0){
+  if(!session.active){note='Open a session before raising a skill.';noteKind='bad';noteFor=active;paintInsp();return}
+  const cost=up*s.cost;
+  if(cost>sessionRemaining()){note=`Not enough budget: ${cost} needed, ${sessionRemaining()} left.`;noteKind='bad';noteFor=active;paintInsp();return}
+  session.skillSpent+=cost;
+ }
+ s.level=level;log(`You set “${s.name}” to ${level}.`);
+ evaluate();
+}
+function ruleRegex(text){
+ const m=text.match(/^(?:no|never)\s+(.+)$/i);
+ if(!m)return /$^/;
+ return new RegExp(escRe(m[1].replace(/[.。]$/,'')),'i');
+}
+function addSkill(){
+ const inp=$('#newSkill'),name=(inp?.value||'').trim();
+ if(!name)return;
+ SKILLS.push({id:'S'+(++skillSeq),name,dot:1,level:'suggest',cost:1});
+ adding='';log(`You added the skill “${name}”.`);
+ paintInsp();evaluate();
+}
+const PACK_KEY='tridot.rules';
+function savePacks(){
+ try{localStorage.setItem(PACK_KEY,JSON.stringify({packsOn,rules:rules.map(r=>({id:r.id,scope:r.scope,text:r.text,deny:r.deny,pack:r.pack,priority:r.priority,state:r.state,exclude:r.exclude,from:r.from,reason:r.reason}))}))}catch{}
+}
+function restorePacks(){
+ try{
+  const raw=localStorage.getItem(PACK_KEY);if(!raw)return;
+  const o=JSON.parse(raw);if(!o||!Array.isArray(o.rules)||!o.rules.length)return;
+  rules=o.rules.map(r=>{
+   const m=/^(?:no|never)\s+(.+)$/i.exec(r.text||'');
+   return {...r,exclude:r.exclude||[],deny:r.deny||[],test:m?((t=>s=>ruleRegex(t).test(s))(r.text)):undefined};
+  });
+  if(o.packsOn)packsOn={...packsOn,...o.packsOn};
+  ruleSeq=Math.max(ruleSeq,...rules.map(r=>parseInt(String(r.id).replace(/\D/g,''),10)||0));
+ }catch{}
+}
+function exportRules(){
+ const pack=rules.map(r=>({text:r.text,scope:r.scope,pack:r.pack,priority:r.priority}));
+ copyText(JSON.stringify(pack,null,2));
+ note=`Copied ${pack.length} rules. Paste them into another Tridot with Import.`;noteKind='ok';noteFor=active;askChips='';paintInsp();
+ log(`You exported ${pack.length} rules.`);
+}
+function importRules(){
+ let raw='';try{raw=window.prompt('Paste a rule pack JSON array')||''}catch{}
+ if(!raw.trim())return;
+ let arr;
+ try{arr=JSON.parse(raw)}catch{note='That is not a valid rule pack.';noteKind='bad';noteFor=active;paintInsp();return}
+ if(!Array.isArray(arr)){note='A rule pack is a JSON array.';noteKind='bad';noteFor=active;paintInsp();return}
+ let n=0;
+ arr.forEach(x=>{
+  if(!x||typeof x.text!=='string')return;
+  const id='R'+(++ruleSeq),m=/^(?:no|never)\s+(.+)$/i.exec(x.text);
+  rules.push({id,scope:typeof x.scope==='string'?x.scope:'project',text:x.text,deny:m?[m[1].toLowerCase()]:[],
+   test:m?s=>ruleRegex(x.text).test(s):undefined,pack:packsOn[x.pack]!==undefined?x.pack:'core',
+   priority:Number(x.priority)||100,state:'active',exclude:[],from:'team'});
+  n++;
+ });
+ log(`You imported ${n} rules from the team.`);
+ note=`Imported ${n} team rules. Duplicate one to edit it.`;noteKind='ok';noteFor=active;askChips='';
+ savePacks();evaluate();
+}
+function addRule(){
+ const inp=$('#newRule'),text=((inp?.value)||ruleDraft||'').trim();
+ if(!text)return;
+ const id='R'+(++ruleSeq);
+ const pack=Object.keys(packsOn).find(p=>packsOn[p])||'core';
+ const exclude=(($('#newExclude')?.value)||excludeDraft||'').split(',').map(s=>s.trim()).filter(Boolean);
+ const scope=scopeLevel==='project'?'project':scopeLevel==='folder'?(dir(active)||'project'):(active||'project');
+ const r={id,scope,text,deny:[],pack,priority:100,state:'active',exclude,from:'local'};
+ const m=text.match(/^(?:no|never)\s+(.+)$/i);
+ if(m){r.test=s=>ruleRegex(text).test(s);r.deny=[m[1].toLowerCase()]}
+ rules.push(r);adding='';previewRule=null;ruleDraft='';excludeDraft='';
+ log(`You added rule ${id} at ${scope} scope.`);
+ savePacks();paintInsp();evaluate();
+}
+function previewRuleNow(){
+ const text=(($('#newRule')?.value)||ruleDraft||'').trim();
+ ruleDraft=text;
+ if(!text){previewRule={bad:true,msg:'Write a rule first.'};paintInsp();return}
+ const rx=ruleRegex(text);
+ const hits=elements().filter(e=>e.kind==='method'&&rx.test(e.m.body));
+ previewRule={bad:!!hits.length,msg:hits.length?`Would flag ${hits.length}: ${hits.map(e=>e.name).join(', ')}`:'Would flag nothing right now.'};
+ paintInsp();
+}
+function cycleRule(r){
+ const order=['active','muted','archived'];
+ r.state=order[(order.indexOf(r.state)+1)%3];
+ if(r.state!=='active'){
+  let why='';
+  try{why=(window.prompt(`Why is ${r.id} ${r.state}? (kept in the trail)`)||'').trim()}catch{}
+  r.reason=why||'no reason given';
+ }
+ log(`You set ${r.id} to ${r.state}${r.reason?': '+r.reason:''}.`);
+ savePacks();evaluate();
+}
+function runAlone(id){
+ const path=id.split('#')[0],m=methods(path).find(x=>x.id===id);
+ openFile(path,m.start+1);panel='runtime';paintPanel(true);engage();
+}
+function restoreTrail(i){
+ const e=trail[i];if(!e?.snapshot)return;
+ let ok=true;try{ok=window.confirm(`Restore ${e.snapshot.path} to its content from ${e.ts}?`)}catch{}
+ if(!ok)return;
+ trail.unshift({ts:new Date().toLocaleTimeString('en-GB'),text:`You restored ${e.snapshot.path}.`,snapshot:{path:e.snapshot.path,content:files[e.snapshot.path]}});
+ files[e.snapshot.path]=e.snapshot.content;
+ log(`You restored ${e.snapshot.path}.`);
+ openFile(e.snapshot.path);evaluate();
+}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+async function fuzz(){
+ const m=curMethod();if(!m)return;
+ const xs=examples[m.id]||[];
+ const numeric=xs.length>0&&xs.every(x=>Array.isArray(x.in)&&x.in.every(v=>typeof v==='number'));
+ if(!numeric){fuzzResult[m.id]={pass:0,total:0,fail:true,first:'Fuzz needs numeric inputs in every example.'};paintPanel(true);return}
+ const rnd=mulberry32((xs[0].seed??1000)*2654435761>>>0);
+ const inputs=Array.from({length:100},()=>[Math.round((rnd()*2-1)*10000)/100]);
+ const r=await run({type:'fuzz',args:m.args,body:m.body,inputs});
+ const out=r.ok&&Array.isArray(r.value)?r.value:[];
+ const pass=out.filter(x=>x.ok).length,first=out.find(x=>!x.ok);
+ fuzzResult[m.id]={pass,total:100,fail:pass<100,first:first?first.error:r.error||''};
+ log(`You fuzzed ${m.name}(): ${pass}/100 ran without throwing.`);
+ paintPanel(true);
+}
+function copyText(text){
+ try{navigator.clipboard?.writeText(text)}catch{}
+ log('You copied text from the panel.');
+}
+function saveReview(){
+ files['docs/review.md']=reviewDraft();
+ log('You saved the review draft to docs/review.md.');
+ openFile('docs/review.md');evaluate();
+}
+function handoff(){panels.review=true;panel='review';log('You asked for a review handoff.');paintPanel(true)}
+function showDevlog(){panels.devlog=true;panel='devlog';paintPanel(true)}
+
+/* ---------- tutorial and project ---------- */
+const TUT_KEY='tridot.tutorial.done';
+const tutSeen=()=>{try{return localStorage.getItem(TUT_KEY)==='1'}catch{return true}};
+function tutorialState(){
+ return [
+  ['Fix the example','src/hello/Greeter.js#greet',0],
+  ['Fix the rule','src/hello/Formatter.js#format',1],
+  ['Fix the doc','docs/hello.md',2]];
+}
+function tutGreen(id,i){const d=results[id]?.dots?.[i];return Array.isArray(d)&&d[0]==='pass'}
+function paintTutorial(){
+ const doneAll=tutorialState().every(([,,i],k)=>tutGreen(tutorialState()[k][1],i));
+ $('#tutsec').hidden=false;$('#tut').hidden=false;
+ $('#tut').innerHTML=project==='tutorial'
+  ?`<div class="goal"><p>Three steps, one dot each.</p>${tutorialState().map(([n,id,i])=>`<button class="row" data-open="${esc(id.split('#')[0])}" ${id.includes('#')?`data-mline="${esc(String(methods(id.split('#')[0]).find(m=>m.name===id.split('#')[1])?.start+1||1))}"`:''}><span class="d ${tutGreen(id,i)?'pass':''}"></span><span class="name">${esc(n)}</span></button>`).join('')}<p class="mini" style="padding:6px 0 0">When all three are green the tutorial closes and the shop project returns.</p></div>`
+  :`<div class="goal"><p>Want the guided tour?</p><button class="btn sm" data-act="starttutorial">Open the tutorial project</button></div>`;
+}
+function maybeFinishTutorial(){
+ if(project!=='tutorial')return;
+ paintTutorial();
+ if(!tutorialState().every(([,,i],k)=>tutGreen(tutorialState()[k][1],i)))return;
+ try{localStorage.setItem(TUT_KEY,'1')}catch{}
+ log('Tutorial complete. The shop project is back.');
+ setTimeout(()=>loadProject('shop'),400);
+}
+function loadProject(k){
+ version++;
+ project=k;const p=k==='tutorial'?tutorialData():shopData();
+ files=p.files;folders=p.folders;examples=p.examples;goalOf=p.goalOf;goals=p.goals;
+ results={};history={};greenTimes={};firstSeen={};doneChecks={};checkState={};ledger=[];contracts={};fuzzResult={};
+ staleFiles.clear();overridesLogged.clear();
+ for(const x in done)delete done[x];
+ for(const x in intents)delete intents[x];
+ trail.length=0;
+ session.active=false;presence.humans=[{name:'You',state:'resting'}];
+ panels={closeout:false,diff:false,review:false,devlog:false};pendingDiff=null;askPending=null;previewRule=null;
+ panel='results';adding='';note='';askChips='';
+ $('#evid').hidden=true;$('#evid').dataset.ev='';
+ expanded.clear();folders.forEach(f=>expanded.add(f));
+ const first=k==='tutorial'?'src/hello/Greeter.js':CALC;
+ open=[first];active=first;selFolder=dir(first)||'src';
+ expanded.add(first);expanded.add(dir(first));
+ $('#projectName').textContent=k==='tutorial'?'tridot-tutorial':'shop-checkout';
+ document.querySelector('aside .section').textContent=k==='tutorial'?'TRIDOT-TUTORIAL':'SHOP-CHECKOUT';
+ buildEditor();paintTutorial();paintAll();evaluate().then(()=>{
+  if(project!=='tutorial')for(const n of [CALC+'#subtotal',CALC+'#total',PAY+'#charge']){const m=methods(n.split('#')[0]).find(x=>x.id===n);if(m)done[n]=m.body}
+  paintAll();
+ });
+}
+
+/* ---------- change + click + keyboard ---------- */
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='newRule')ruleDraft=t.value;
+ else if(t.id==='newExclude')excludeDraft=t.value;
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.skillLevel)return;
+ if(t.dataset.check){const [id,i]=t.dataset.check.split(':');(checkState[id]??=[])[+i]=t.checked;paintInsp()}
+ else if(t.dataset.rule){const r=rules.find(x=>x.id===t.dataset.rule);if(!r)return;
+  r.state=t.checked?'active':'muted';
+  if(!t.checked){let why='';try{why=(window.prompt(`Why mute ${r.id}? (kept in the trail)`)||'').trim()}catch{}r.reason=why||'no reason given'}
+  log(`You ${t.checked?'enforced':'muted'} rule ${r.id}${r.reason?': '+r.reason:''}.`);t.blur();evaluate()}
+});
+document.addEventListener('click',e=>{
+ const ev=e.target.closest('[data-evidence]');
+ if(ev){
+  e.stopPropagation();
+  const box=$('#evid');
+  if(box.dataset.ev===ev.dataset.evidence&&!box.hidden){box.hidden=true;box.dataset.ev='';return}
+  box.dataset.ev=ev.dataset.evidence;paintEvidence();return;
+ }
+ const run=e.target.closest('[data-run]');
+ if(run){e.stopPropagation();runAlone(run.dataset.run);return}
+ const b=e.target.closest('button');if(!b){if(!e.target.closest('#evid'))$('#evid').hidden=true;return}
+ const d=b.dataset;
+ if(d.evidence){return}
+ if(d.goalask){askWithGoal(d.goalask)}
+ else if(d.filter){resultsFilter=d.filter;panel='results';paintPanel(true)}
+ else if(d.pack){packsOn[d.pack]=!packsOn[d.pack];rules.forEach(r=>{if(r.pack===d.pack&&r.state!=='archived')r.state=packsOn[d.pack]?'active':'muted'});log(`You turned the ${d.pack} rule pack ${packsOn[d.pack]?'on':'off'}.`);savePacks();evaluate()}
+ else if(d.rstate){const r=rules.find(x=>x.id===d.rstate);if(r)cycleRule(r)}
+ else if(d.rprio){const [id,dirn]=d.rprio.split(':');const r=rules.find(x=>x.id===id);if(r){r.priority=Math.max(10,Math.min(990,(r.priority||100)+(dirn==='up'?10:-10)));log(`You moved ${id} to priority ${r.priority}.`);savePacks();evaluate()}}
+ else if(d.dupe){const r=rules.find(x=>x.id===d.dupe);if(r){rules.push({...r,id:'R'+(++ruleSeq),from:'local',priority:r.priority});log(`You duplicated ${r.id} so it can be edited.`);savePacks();evaluate()}}
+ else if(d.folder){selFolder=d.folder;expanded.has(d.folder)?expanded.delete(d.folder):expanded.add(d.folder);paintTree()}
+ else if(d.file){openFile(d.file)}
+ else if(d.method){const [p,n]=d.method.split('#');openFile(p,methods(p).find(m=>m.name===n).start+1);engage()}
+ else if(d.close){open=open.filter(p=>p!==d.close);if(active===d.close){active=open.at(-1)||null;buildEditor()}paintAll()}
+ else if(d.panel){panel=d.panel;paintPanel(true)}
+ else if(d.scope){scopeLevel=d.scope;log(`You set the rule reach to ${d.scope}.`);evaluate()}
+ else if(d.scopeto){scopeLevel=d.scopeto;log(`You set the rule reach to ${d.scopeto}.`);evaluate()}
+ else if(d.skill){setSkill(d.skill,d.level)}
+ else if(d.askhint){$('#ask').value=d.askhint+' ';$('#ask').focus()}
+ else if(d.open){openFile(d.open,d.mline?+d.mline:undefined)}
+ else if(d.restore!==undefined){restoreTrail(+d.restore)}
+ else if(d.act==='addskill'){adding='skill';paintInsp();$('#newSkill')?.focus()}
+ else if(d.act==='addrule'){adding='rule';paintInsp();$('#newRule')?.focus()}
+ else if(d.act==='doaddskill'){addSkill()}
+ else if(d.act==='doaddrule'){addRule()}
+ else if(d.act==='previewrule'){previewRuleNow()}
+ else if(d.act==='exportrules'){exportRules()}
+ else if(d.act==='importrules'){importRules()}
+ else if(d.act==='allpacks'){showAllPacks=!showAllPacks;paintInsp()}
+ else if(d.act==='addcheck'){const inp=$('#chkIn'),v=(inp?.value||'').trim();if(!v)return;(doneChecks[ghostElement()]??=[]).push(v);(checkState[ghostElement()]??=[]).push(false);paintInsp();paintEditor()}
+ else if(d.act==='clearnote'){note='';paintInsp()}
+ else if(d.act==='savecontract'){const m=curMethod();if(!m)return;contracts[m.id]=$('#mockC').value;log(`You saved the mock contract for ${m.name}().`);evaluate();paintPanel(true)}
+ else if(d.act==='togglemutation'){mutationOn=!mutationOn;log(`You turned mutation checks ${mutationOn?'on':'off'}.`);evaluate();paintPanel(true)}
+ else if(d.act==='fuzz'){fuzz()}
+ else if(d.act==='rerun'){evaluate();paintPanel(true)}
+ else if(d.act==='showledger'){ledgerShown=!ledgerShown;paintPanel(true)}
+ else if(d.act==='closereview'){panels.review=false;panel='results';paintPanel(true)}
+ else if(d.act==='handoff'){handoff()}
+ else if(d.act==='devlog'){showDevlog()}
+ else if(d.act==='copyreview'){copyText(reviewDraft())}
+ else if(d.act==='savereview'){saveReview()}
+ else if(d.act==='copydevlog'){copyText(devlogText())}
+ else if(d.act==='canceldiff'){cancelDiff()}
+ else if(d.act==='closeevid'){$('#evid').hidden=true;$('#evid').dataset.ev=''}
+ else if(d.act==='learnrule'){const t=d.text;addRuleFrom(t)}
+ else if(d.act==='addhuman'){presence.humans.push({name:'Human '+(presence.humans.length+1),state:'reviewing'});log('You added another human to the session.');paintSession();paintEditor()}
+ else if(d.act==='starttutorial'){loadProject('tutorial')}
+ else if(d.human!==undefined){const h=presence.humans[+d.human];if(h){h.state=h.state==='driving'?'reviewing':h.state==='reviewing'?'resting':'driving';paintSession();paintEditor()}}
+ else if(b.id==='newFile'){creating=true;expanded.add(selFolder);$('#body').classList.remove('noside');paintTree()}
+ else if(b.id==='tSide'){const off=$('#body').classList.toggle('noside');b.setAttribute('aria-pressed',!off)}
+ else if(b.id==='tInsp'){
+  if(window.innerWidth<=1050)showInsp(true)
+  else{const off=$('#body').classList.toggle('noinsp');b.setAttribute('aria-pressed',!off)}}
+ else if(b.id==='presence'){presenceClick()}
+ else if(b.id==='endSession'){endSession()}
+ else if(b.id==='confirm'){const it=intents[active];if(!it)return;it.text=$('#intent').value;it.confirmed=true;log(`You confirmed the purpose of ${base(active)}.`);b.blur();const t=$('#code');t.focus();engage();paintAll()}
+ else if(b.id==='complete'){const id=ghostElement();const m=curMethod();
+  if(m)done[m.id]=m.body;else done[active]=files[active];
+  panel='results';log(`You marked ${m?m.name:base(active)} complete.`);b.blur();paintAll()}
+ else if(b.id==='exAdd'){const m=curMethod();if(!m)return;
+  try{const i=JSON.parse($('#exIn').value),o=JSON.parse($('#exOut').value);if(!Array.isArray(i))throw 0;(examples[m.id]??=[]).push({in:i,out:o});log(`You added an example to ${m.name}.`);b.blur();$('#exIn').blur();engage();evaluate()}
+  catch{$('#exMsg').textContent='Use valid JSON. Inputs must be a list.'}}
+ else if(b.id==='askGo'){askAgent($('#ask').value);$('#ask').value=''}
+ else if(b.id==='applyDiff'){applyDiff()}
+});
+function addRuleFrom(text){
+ const id='R'+(++ruleSeq);
+ const rx=ruleRegex(text),deny=(text.match(/^(?:no|never)\s+(.+)$/i)||[])[1];
+ rules.push({id,scope:scopeLevel==='project'?'project':dir(active)||'project',text,deny:deny?[deny.toLowerCase()]:[],test:s=>rx.test(s),pack:'core',priority:100,state:'active',exclude:[],from:'local'});
+ log(`You turned a repeated rejection into rule ${id}.`);
+ evaluate();
+}
+$('#ask').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();askAgent(e.target.value);e.target.value=''}
+ if(e.key==='Escape'){e.target.value='';e.target.blur()}
+});
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.shiftKey&&e.key==='Enter'){e.preventDefault();toggleSession();return}
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&pendingDiff){e.preventDefault();applyDiff();return}
+ if(e.key==='Escape'&&pendingDiff&&!($('#evid').hidden)){$('#evid').hidden=true;$('#evid').dataset.ev='';return}
+ if(e.key==='Escape'&&pendingDiff&&document.activeElement!==$('#ask')){cancelDiff();return}
+ if(e.key==='Escape'&&window.innerWidth<=1050&&e.target.tagName!=='TEXTAREA'&&!pendingDiff){const el=document.querySelector('aside.insp');if(el&&el.style.display==='block'){showInsp(false);return}}
+ const el=e.target.closest&&e.target.closest('[data-evidence]');
+ if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const box=$('#evid');box.dataset.ev=el.dataset.evidence;paintEvidence();return}
+ const rn=e.target.closest&&e.target.closest('[data-run]');
+ if(rn&&(e.key==='Enter'||e.key===' ')){e.preventDefault();runAlone(rn.dataset.run);return}
+});
+
+/* ---------- paint ask bar ---------- */
+function paintAsk(){
+ const m=curMethod(),parts=[base(active||'')||'no file'];
+ if(m)parts.push(m.name+'()');
+ if(goalOf[m?.name])parts.push(goalOf[m.name]);
+ parts.push(scopeLevel+' scope');
+ $('#askctx').innerHTML=parts.map((p,i)=>`<b>${esc(p)}</b>${i<parts.length-1?'<span>›</span>':''}`).join('');
+ $('#ask').placeholder='Ask… e.g. “'+askExamples()+'”';
+ $('#askhints').innerHTML='<span class="lbl">ASK</span>'+['outline','guard','example','explain','method','rename'].map(v=>`<button class="chip" data-askhint="${v}">${v}</button>`).join('')+
+  (pendingDiff?'<span class="lbl" style="margin-left:8px;color:#4daafc">DIFF PENDING · Ctrl+Enter applies</span>':'');
+}
+function askExamples(){
+ const m=curMethod();
+ if(m){
+  const left=(STEPS[m.name]||[]).filter(s=>!s[0].test(m.body));
+  if(left.length)return `outline ${m.name}()`;
+  if(goalOf[m.name])return `example for ${m.name}()`;
+  return `explain ${m.name}()`;
+ }
+ if(isMd(active))return 'explain this section';
+ if(active){const c=className(active)||base(active).replace(/\.\w+$/,'');return `method ${/pay|charge/i.test(active)?'refund':'summary'}`}
+ return 'open a file, then ask';
+}
+
+/* ---------- boot ---------- */
+try{restorePacks()}catch{}
+buildEditor();paintTutorial();paintAll();
+openFile(CALC);
+if(window.innerWidth<=1050){showInsp(false)}
+let narrowWin=window.innerWidth<=1050;
+window.addEventListener('resize',()=>{const n=window.innerWidth<=1050;if(n&&!narrowWin)showInsp(false);else if(!n)showInsp(true);narrowWin=n});
+evaluate().then(()=>{for(const n of [CALC+'#subtotal',CALC+'#total',PAY+'#charge']){const m=methods(n.split('#')[0]).find(x=>x.id===n);if(m)done[n]=m.body}paintAll()});
+</script>
+</body>
+</html>
