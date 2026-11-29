@@ -4,6 +4,8 @@ Developer-Driven AI Development Environment with Continuous Verification - Human
 
 Tridot is an idea for an **active** style of AI-assisted software development, in which the agent develops only while the developer is engaged in the work.
 
+![Tridot Vscode Extension Preview](./Tridot-Idea-Preview-Vscode-Screenshot.png "Tridot Vscode Extension Preview")
+
 ## The Problem
 
 Recent AI-assisted programming often follows a **passive** style:
