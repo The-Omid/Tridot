@@ -1,0 +1,8 @@
+# Only the bundled extension is shipped; sources, tests and build config stay out.
+src/**
+test/**
+build.mjs
+tsconfig.json
+vitest.config.ts
+dist/extension.js.map
+**/*.ts
