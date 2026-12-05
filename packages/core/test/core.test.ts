@@ -107,6 +107,15 @@ describe("session gate", () => {
     expect(() => spend(spent, 2)).toThrow(/only 1 budget/);
   });
 
+  it("never runs out of budget when the session is unlimited", () => {
+    const s = setPresence(startSession(T0, 0), "driving");
+    expect(remaining(s)).toBe(Number.POSITIVE_INFINITY);
+    const spent = spend(spend(s, 25), 25);
+    expect(spent.spent).toBe(50);
+    expect(canPropose(spent).ok).toBe(true);
+    expect(() => spend(spent, 10)).not.toThrow();
+  });
+
   it("closes out with an acceptance rate", () => {
     let s: SessionState = setPresence(startSession(T0, 5), "driving");
     s = { ...s, accepted: 3, rejected: 1 };

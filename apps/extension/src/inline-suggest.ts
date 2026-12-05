@@ -20,7 +20,7 @@ export class InlineSuggester implements vscode.InlineCompletionItemProvider, vsc
     private readonly contextEngine: () => ContextEngine,
     private readonly goals: () => Goal[],
     private readonly maxChars = 160,
-    private readonly throttleMs = 1_500,
+    private readonly throttleMs = 400,
   ) {}
 
   dispose(): void {
@@ -62,6 +62,7 @@ export class InlineSuggester implements vscode.InlineCompletionItemProvider, vsc
       const text = await inflight;
       return text && !token.isCancellationRequested ? [itemFrom(text, position)] : [];
     }
+    if (this.cooling()) return [];
 
     const request = this.generate(document, position, prefix).finally(() => this.pending.delete(key));
     this.pending.set(key, request);
@@ -74,7 +75,6 @@ export class InlineSuggester implements vscode.InlineCompletionItemProvider, vsc
     position: vscode.Position,
     prefix: string,
   ): Promise<string | null> {
-    await this.throttle();
     const client = this.client();
     if (!client) return null;
     this.lastRequestAt = Date.now();
@@ -126,9 +126,8 @@ export class InlineSuggester implements vscode.InlineCompletionItemProvider, vsc
     }
   }
 
-  private async throttle(): Promise<void> {
-    const wait = this.lastRequestAt + this.throttleMs - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, this.throttleMs)));
+  private cooling(): boolean {
+    return this.lastRequestAt + this.throttleMs > Date.now();
   }
 }
 

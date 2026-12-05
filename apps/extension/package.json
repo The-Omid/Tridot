@@ -73,10 +73,10 @@
         },
         "tridot.session.budget": {
           "type": "number",
-          "default": 5,
-          "minimum": 1,
+          "default": 0,
+          "minimum": 0,
           "maximum": 50,
-          "description": "Ghost-step budget per session."
+          "description": "Ghost steps per session. 0 means unlimited, so a session keeps running with the project."
         },
         "tridot.dots.decayMinutes": {
           "type": "number",

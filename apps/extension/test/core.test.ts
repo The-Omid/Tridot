@@ -70,7 +70,7 @@ describe("webview protocol", () => {
     );
     expect(next.baseUrl).toBe("http://localhost:11434/v1");
     expect(next.model).toBe("llama3");
-    expect(next.budget).toBe(1);
+    expect(next.budget).toBe(0);
     expect(next.decayMinutes).toBe(1440);
     expect(next.idleSeconds).toBe(15);
     expect(next.correctnessCommand).toBe("");

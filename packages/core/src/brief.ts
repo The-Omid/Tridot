@@ -739,7 +739,8 @@ export function heuristicDraft(
   }
 
   draft.title = title || undefined;
-  draft.summary = (summaryParts.join(" ").trim() || raw.slice(0, 280)).slice(0, 400) || undefined;
+  const structured = goals.length > 0 || (draft.rules?.length ?? 0) > 0 || Boolean(draft.checks?.correctness || draft.checks?.witness);
+  draft.summary = (summaryParts.join(" ").trim() || (structured ? "" : raw.slice(0, 280))).slice(0, 400) || undefined;
   if (goals.length === 0) delete draft.goals;
   if (!draft.rules?.length) delete draft.rules;
   if (!draft.constraints?.length) delete draft.constraints;

@@ -336,7 +336,7 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
     }
     html += '<div class="card"><div class="row"><strong>Session</strong><span class="pill">' +
       esc(s.presence) + '</span></div>' +
-      '<div class="row"><span class="muted">Budget</span><span>' + s.spent + ' / ' + s.budget + '</span></div>' +
+      '<div class="row"><span class="muted">Budget</span><span>' + (s.budget > 0 ? s.spent + ' / ' + s.budget : s.spent + ' · unlimited') + '</span></div>' +
       '<div class="row"><span class="muted">Accepted / rejected</span><span>' + s.accepted + ' / ' + s.rejected + '</span></div>' +
       '<div class="actions"><button class="primary" data-cmd="propose">Propose for this file</button>' +
       '<button data-cmd="closeSession">Close out</button></div></div>';
@@ -411,7 +411,7 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
       '<div class="row"><span class="muted">Status</span><span>' + (provider.reachable ? "Connected" : "Not verified") + '</span></div>' +
       '<div class="actions"><button data-cmd="showSettings">Open Settings</button></div></div>' +
       '<h2>Session</h2><div class="card">' +
-      field("budget", "Ghost steps per session", s.budget, "number") +
+      field("budget", "Ghost steps per session (0 = unlimited)", s.budget, "number") +
       field("decayMinutes", "Dot decay (minutes)", s.decayMinutes, "number") +
       field("idleSeconds", "Resting after (seconds)", s.idleSeconds, "number") +
       '</div>' +

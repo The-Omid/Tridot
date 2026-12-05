@@ -38,6 +38,26 @@ describe("heuristicDraft", () => {
     expect(draft.scope).toContain("src/checkout/");
   });
 
+  it("does not repeat a structured description in the summary", () => {
+    const description = [
+      "Checkout for the storefront.",
+      "Goal: a guest can pay with a saved card.",
+      "Never log card numbers.",
+      "Run pnpm test before calling it done.",
+      "Scope: src/checkout/",
+    ].join("\n");
+    const draft = heuristicDraft(description);
+    expect(draft.title).toBe("Checkout for the storefront");
+    expect(draft.summary ?? "").toBe("");
+  });
+
+  it("keeps a summary when the description has no structure to read", () => {
+    const prose = "The storefront checkout feels slow on a phone and people give up in the last step.";
+    const draft = heuristicDraft(prose);
+    expect(draft.goals ?? []).toHaveLength(0);
+    expect(draft.summary).toBe(prose);
+  });
+
   it("handles Persian the same way", () => {
     const draft = heuristicDraft(
       [

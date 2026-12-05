@@ -361,7 +361,7 @@ export class TridotController {
       this.refresh();
       return;
     }
-    if (!this.session) this.session = startSession(Date.now(), this.budget());
+    if (!this.session || !this.session.active) this.session = startSession(Date.now(), this.budget());
     this.session = setPresence(this.session, this.presence.presence());
 
     const intent = await vscode.window.showInputBox({
@@ -571,7 +571,7 @@ export class TridotController {
       : createSessionDoc(plan.brief, now, pending.description);
     this.pendingBrief = null;
     this.syncBriefToTabs();
-    if (!this.session) this.session = setPresence(startSession(now, this.budget()), this.presence.presence());
+    if (!this.session || !this.session.active) this.session = setPresence(startSession(now, this.budget()), this.presence.presence());
     this.trail.push({
       kind: "note",
       target: "session",
@@ -879,7 +879,7 @@ export class TridotController {
     const marks = state.dots
       ? state.dots.map((d, i) => `${["C", "X", "G"][i]}${d.state === "pass" ? "●" : d.state === "fail" ? "×" : "○"}`).join(" ")
       : "C○ X○ G○";
-    this.statusBar.text = `$(circle-outline) ${marks} ${state.session ? `${state.budget.spent}/${state.budget.total}` : "idle"}`;
+    this.statusBar.text = `$(circle-outline) ${marks} ${state.session ? `${state.budget.spent} step${state.budget.spent === 1 ? "" : "s"}` : "idle"}`;
     this.statusBar.tooltip = state.blockedReason ?? "Tridot: three dots, no guessing.";
   }
 

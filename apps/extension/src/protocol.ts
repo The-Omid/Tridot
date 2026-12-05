@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: SettingsDraft = {
   model: "gpt-4o-mini",
   tiers: { fast: "gpt-4o-mini", balanced: "gpt-4o", deep: "o3" },
   extraHeaders: "{}",
-  budget: 5,
+  budget: 0,
   decayMinutes: 10,
   correctnessCommand: "",
   witnessCommand: "",
@@ -225,7 +225,7 @@ export function normalizeSettings(input: Partial<SettingsDraft>, base: SettingsD
       deep: text(rawTiers.deep, base.tiers.deep),
     },
     extraHeaders: headers === null ? base.extraHeaders : headers,
-    budget: num(input.budget, base.budget, 1, 50),
+    budget: num(input.budget, base.budget, 0, 50),
     decayMinutes: num(input.decayMinutes, base.decayMinutes, 1, 1440),
     correctnessCommand:
       typeof input.correctnessCommand === "string"

@@ -108,12 +108,24 @@ describe("extension activation", () => {
     await mockCommands.executeCommand("tridot.startSession");
     const saved = JSON.parse(await readFile(join(root, ".tridot/state.json"), "utf8"));
     expect(saved.session.active).toBe(true);
-    expect(saved.session.budget).toBe(5);
+    expect(saved.session.budget).toBe(0);
 
     await mockCommands.executeCommand("tridot.closeSession");
     const closed = JSON.parse(await readFile(join(root, ".tridot/state.json"), "utf8"));
     expect(closed.session.active).toBe(false);
     expect(closed.session.closeout).toBeTruthy();
+  });
+
+  it("reopens a closed session instead of refusing the proposal", async () => {
+    await boot();
+    await mockCommands.executeCommand("tridot.startSession");
+    await mockCommands.executeCommand("tridot.closeSession");
+    __mock.inputBoxResult = undefined;
+    await mockCommands.executeCommand("tridot.propose");
+    view().webview.fire({ type: "ready" });
+    const state = view().webview.lastState as { session: { active: boolean } | null; blockedReason: string | null };
+    expect(state.session?.active).toBe(true);
+    expect(state.blockedReason ?? "").not.toContain("Session is closed");
   });
 
   it("saves goals from the form and shows them back", async () => {

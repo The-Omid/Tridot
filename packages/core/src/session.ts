@@ -25,7 +25,8 @@ export interface Closeout {
   carryOver: string[];
 }
 
-export const DEFAULT_BUDGET = 5;
+/** 0 means unlimited: the session keeps going for as long as the project does. */
+export const DEFAULT_BUDGET = 0;
 
 export function startSession(now = Date.now(), budget = DEFAULT_BUDGET): SessionState {
   return {
@@ -40,6 +41,7 @@ export function startSession(now = Date.now(), budget = DEFAULT_BUDGET): Session
 }
 
 export function remaining(s: SessionState): number {
+  if (s.budget <= 0) return Number.POSITIVE_INFINITY;
   return Math.max(0, s.budget - s.spent);
 }
 
