@@ -27,6 +27,33 @@ export class Uri {
 
 export const ViewColumn = { Beside: 2, Active: 1 } as const;
 export const StatusBarAlignment = { Left: 1, Right: 2 } as const;
+export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 } as const;
+
+export class EventEmitter<T> {
+  private listeners: Array<(value: T) => void> = [];
+  readonly event = (listener: (value: T) => void) => {
+    this.listeners.push(listener);
+    return { dispose: () => {} };
+  };
+  fire(value: T): void {
+    for (const listener of this.listeners) listener(value);
+  }
+  dispose(): void {
+    this.listeners = [];
+  }
+}
+
+export class ThemeColor {
+  constructor(readonly id: string) {}
+}
+
+export class FileDecoration {
+  constructor(
+    readonly badge?: string,
+    readonly tooltip?: string,
+    readonly color?: ThemeColor,
+  ) {}
+}
 
 export class MockStatusBarItem {
   text = "";
@@ -45,6 +72,7 @@ export class MockStatusBarItem {
 export class MockWebview {
   html = "";
   cspSource = "vscode-webview:";
+  options: unknown = {};
   messages: unknown[] = [];
   private listeners: Array<(message: unknown) => void> = [];
   async postMessage(message: unknown): Promise<boolean> {
@@ -59,40 +87,61 @@ export class MockWebview {
     for (const listener of this.listeners) listener(message);
   }
   get lastState(): unknown {
-    const stateMessage = [...this.messages].reverse().find(
-      (m) => (m as { type?: string }).type === "state",
-    ) as { state?: unknown } | undefined;
+    const stateMessage = [...this.messages]
+      .reverse()
+      .find((m) => (m as { type?: string }).type === "state") as { state?: unknown } | undefined;
     return stateMessage?.state;
   }
 }
 
-export class MockPanel {
+export class MockWebviewView {
   readonly webview = new MockWebview();
-  revealed = 0;
-  disposed = false;
+  visible = true;
+  shown = 0;
   private disposeListeners: Array<() => void> = [];
-  constructor(
-    readonly viewType: string,
-    readonly title: string,
-  ) {}
-  reveal(): this {
-    this.revealed++;
-    return this;
+  show(): void {
+    this.shown++;
   }
   onDidDispose(listener: () => void) {
     this.disposeListeners.push(listener);
     return { dispose: () => {} };
   }
   dispose(): void {
-    this.disposed = true;
+    for (const listener of this.disposeListeners) listener();
+  }
+}
+
+export class MockWebviewPanel {
+  readonly webview = new MockWebview();
+  visible = true;
+  revealed = 0;
+  private disposeListeners: Array<() => void> = [];
+  constructor(
+    readonly viewType: string,
+    readonly title: string,
+  ) {}
+  reveal(): void {
+    this.visible = true;
+    this.revealed++;
+  }
+  onDidDispose(listener: () => void) {
+    this.disposeListeners.push(listener);
+    return { dispose: () => {} };
+  }
+  dispose(): void {
+    this.visible = false;
     for (const listener of this.disposeListeners) listener();
   }
 }
 
 export const __mock: {
-  panels: MockPanel[];
+  views: MockWebviewView[];
+  panels: MockWebviewPanel[];
+  viewProviders: Map<string, { resolveWebviewView: (view: MockWebviewView) => void }>;
+  decorationProviders: Array<{ provideFileDecoration: (uri: Uri) => unknown }>;
   statusBarItems: MockStatusBarItem[];
   commands: Map<string, (...args: unknown[]) => unknown>;
+  executed: string[];
   activeTextEditor: unknown;
   workspaceFolders: Array<{ uri: Uri; name: string; index: number }> | undefined;
   inputBoxResult: string | undefined;
@@ -100,9 +149,13 @@ export const __mock: {
   messages: string[];
   files: Uri[];
 } = {
+  views: [],
   panels: [],
+  viewProviders: new Map(),
+  decorationProviders: [],
   statusBarItems: [],
   commands: new Map(),
+  executed: [],
   activeTextEditor: undefined,
   workspaceFolders: undefined,
   inputBoxResult: undefined,
@@ -112,9 +165,13 @@ export const __mock: {
 };
 
 export function resetMock(): void {
+  __mock.views = [];
   __mock.panels = [];
+  __mock.viewProviders = new Map();
+  __mock.decorationProviders = [];
   __mock.statusBarItems = [];
   __mock.commands = new Map();
+  __mock.executed = [];
   __mock.activeTextEditor = undefined;
   __mock.workspaceFolders = undefined;
   __mock.inputBoxResult = undefined;
@@ -148,6 +205,9 @@ export const workspace = {
       get<T>(key: string): T | undefined {
         return __mock.settings[`${section}.${key}`] as T | undefined;
       },
+      async update(key: string, value: unknown): Promise<void> {
+        __mock.settings[`${section}.${key}`] = value;
+      },
     };
   },
   onDidChangeTextDocument() {
@@ -164,10 +224,24 @@ export const window = {
     __mock.statusBarItems.push(item);
     return item;
   },
-  createWebviewPanel(viewType: string, title: string): MockPanel {
-    const panel = new MockPanel(viewType, title);
+  createWebviewPanel(viewType: string, title: string): MockWebviewPanel {
+    const panel = new MockWebviewPanel(viewType, title);
     __mock.panels.push(panel);
     return panel;
+  },
+  registerWebviewViewProvider(
+    id: string,
+    provider: { resolveWebviewView: (view: MockWebviewView) => void },
+  ) {
+    __mock.viewProviders.set(id, provider);
+    const view = new MockWebviewView();
+    __mock.views.push(view);
+    provider.resolveWebviewView(view);
+    return { dispose: () => __mock.viewProviders.delete(id) };
+  },
+  registerFileDecorationProvider(provider: { provideFileDecoration: (uri: Uri) => unknown }) {
+    __mock.decorationProviders.push(provider);
+    return { dispose: () => {} };
   },
   async showInformationMessage(message: string): Promise<undefined> {
     __mock.messages.push(message);
@@ -193,6 +267,7 @@ export const commands = {
     return { dispose: () => __mock.commands.delete(id) };
   },
   async executeCommand(id: string, ...args: unknown[]): Promise<unknown> {
+    __mock.executed.push(id);
     const handler = __mock.commands.get(id);
     if (!handler) throw new Error(`No command ${id}`);
     return handler(...args);

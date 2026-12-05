@@ -27,21 +27,35 @@ import {
 } from "@tridot/agent";
 import { OpenAICompatClient, probeProvider, type CapabilityReport } from "@tridot/provider";
 import { VscodeHost, workspaceRoot } from "./host.js";
-import { PanelManager } from "./panel.js";
+import { DotDecorationProvider } from "./decorations.js";
 import { PresenceTracker } from "./presence.js";
-import type { FromWebview, PanelState, ProviderInfo, ViewName } from "./protocol.js";
-import { emptyPanelState } from "./protocol.js";
+import {
+  DEFAULT_SETTINGS,
+  emptyPanelState,
+  normalizeHeaders,
+  normalizeSettings,
+  type FromWebview,
+  type ModelTiers,
+  type PanelState,
+  type ProviderInfo,
+  type SettingsDraft,
+  type ViewName,
+} from "./protocol.js";
+import { SettingsPage } from "./settings-panel.js";
+import { SessionViewProvider } from "./view.js";
 import { emptyState, FileStore, loadState, saveState, type KVStore, type PersistedState } from "./storage.js";
 import { createVerifier } from "./verifier.js";
 
 const run = promisify(exec);
+const CONFIG = "tridot";
 
 export class TridotController {
   private readonly engine: ThreeDotEngine;
   private readonly contextEngine = new ContextEngine();
   private readonly trail = new Trail();
   private readonly presence: PresenceTracker;
-  private readonly panel: PanelManager;
+  private readonly viewProvider: SessionViewProvider;
+  private readonly decorations: DotDecorationProvider;
   private readonly statusBar: vscode.StatusBarItem;
   private store: KVStore;
   private host: VscodeHost | null = null;
@@ -53,14 +67,14 @@ export class TridotController {
   private activePath: string | null = null;
   private indexed = false;
   private view: ViewName = "session";
+  private page: SettingsPage | undefined;
 
   constructor(private readonly context: vscode.ExtensionContext) {
-    const decayMs = (vscode.workspace.getConfiguration("tridot").get<number>("dots.decayMinutes") ?? 10) * 60_000;
+    const decayMs = this.setting<number>("dots.decayMinutes", 10) * 60_000;
     this.engine = new ThreeDotEngine({ decayMs, now: Date.now() });
-    this.presence = new PresenceTracker(
-      (vscode.workspace.getConfiguration("tridot").get<number>("presence.idleSeconds") ?? 60) * 1000,
-    );
-    this.panel = new PanelManager(context.extensionUri, (message) => void this.handle(message));
+    this.presence = new PresenceTracker(this.setting<number>("presence.idleSeconds", 60) * 1000);
+    this.viewProvider = new SessionViewProvider(context.extensionUri, (message) => void this.handle(message));
+    this.decorations = new DotDecorationProvider((path) => this.dotsForPath(path));
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
     this.statusBar.command = "tridot.openPanel";
     this.statusBar.text = "$(circle-outline) Tridot";
@@ -78,19 +92,48 @@ export class TridotController {
     this.session = this.persisted.session;
     this.trail.load(this.persisted.trail);
     this.engine.load(this.persisted.elements);
+    this.engine.loadEvidence(this.persisted.evidence);
     this.trackActiveEditor();
     this.refresh();
   }
 
-  dispose(): void {
-    this.statusBar.dispose();
-    this.panel.dispose();
+  get viewSurface(): SessionViewProvider {
+    return this.viewProvider;
   }
 
-  open(view: ViewName = "session"): void {
-    this.view = view;
-    this.panel.show(view);
+  get decorationSurface(): DotDecorationProvider {
+    return this.decorations;
+  }
+
+  dispose(): void {
+    this.page?.dispose();
+    this.statusBar.dispose();
+    this.decorations.dispose();
+  }
+
+  /** The full-page settings editor tab, opened by the command or the sidebar. */
+  async showSettings(): Promise<void> {
+    this.view = "settings";
     this.refresh();
+    if (!this.page) {
+      this.page = new SettingsPage(this.context.extensionUri, (message) => this.handle(message));
+      this.page.onDidDispose(() => {
+        this.page = undefined;
+      });
+    }
+    this.page.show();
+    this.page.update(this.state());
+  }
+
+  /** Focus the sidebar view; it lives beside the file tree in every window. */
+  async open(view: ViewName = "session"): Promise<void> {
+    this.view = view;
+    this.refresh();
+    try {
+      await vscode.commands.executeCommand("tridot.session.focus");
+    } catch {
+      // The view container may be collapsed; the command above is best effort.
+    }
   }
 
   noteActivity(): void {
@@ -143,6 +186,7 @@ export class TridotController {
     this.presence.noteActivity();
     if (!this.host) {
       this.blockedReason = "Open a folder to let Tridot read the project.";
+      this.view = "session";
       this.refresh();
       return;
     }
@@ -159,13 +203,12 @@ export class TridotController {
       return;
     }
 
-    const settings = vscode.workspace.getConfiguration("tridot");
     const apiKey = (await this.context.secrets.get("tridot.apiKey")) ?? "";
     const client = new OpenAICompatClient({
-      baseUrl: settings.get<string>("provider.baseUrl") ?? "https://api.openai.com/v1",
+      baseUrl: this.setting<string>("provider.baseUrl", DEFAULT_SETTINGS.baseUrl),
       apiKey,
-      model: settings.get<string>("provider.model") ?? "gpt-4o-mini",
-      headers: settings.get<Record<string, string>>("provider.extraHeaders") ?? {},
+      model: this.setting<string>("provider.model", DEFAULT_SETTINGS.model),
+      headers: this.setting<Record<string, string>>("provider.extraHeaders", {}),
       timeoutMs: 120_000,
     });
 
@@ -181,8 +224,8 @@ export class TridotController {
           return { code: failure.code ?? 1, stdout: failure.stdout ?? "", stderr: failure.stderr ?? String(err) };
         }
       },
-      correctnessCommand: () => settings.get<string>("checks.correctness") ?? "",
-      witnessCommand: () => settings.get<string>("checks.witness") ?? "",
+      correctnessCommand: () => this.setting<string>("checks.correctness", ""),
+      witnessCommand: () => this.setting<string>("checks.witness", ""),
       priorSource: (path) => this.host!.readFile(path),
       rulesFor: (path) => {
         const packs = this.persisted.rulePacks;
@@ -195,7 +238,6 @@ export class TridotController {
     });
 
     this.view = "session";
-    this.panel.show("session");
     this.blockedReason = null;
     this.refresh();
 
@@ -210,7 +252,7 @@ export class TridotController {
       skillLevels: this.persisted.skills,
       host: this.host,
       verify: verifier,
-      contextBudgetChars: settings.get<number>("context.budgetChars") ?? 12_000,
+      contextBudgetChars: this.setting<number>("context.budgetChars", 12_000),
     });
 
     this.session = result.session;
@@ -231,7 +273,7 @@ export class TridotController {
       const result = await acceptProposal(proposal, { host: this.host, engine: this.engine, trail: this.trail });
       this.session = this.session && { ...this.session, accepted: this.session.accepted + 1 };
       this.proposal = null;
-      this.view = "results";
+      this.view = "session";
       await vscode.window.showInformationMessage(`Tridot applied ${result.applied.join(", ")}.`);
     } catch (err) {
       this.blockedReason = `Apply failed: ${(err as Error).message}`;
@@ -257,8 +299,15 @@ export class TridotController {
     this.refresh();
   }
 
+  /** Goals are saved exactly what the form shows: text plus witness. */
   async saveGoals(goals: Goal[]): Promise<void> {
-    this.persisted.goals = goals.filter((g) => g && typeof g.text === "string");
+    this.persisted.goals = (Array.isArray(goals) ? goals : [])
+      .filter((goal) => goal && typeof goal.text === "string" && goal.text.trim().length > 0)
+      .map((goal, index) => ({
+        id: typeof goal.id === "string" && goal.id ? goal.id : `g${index + 1}`,
+        text: goal.text.trim(),
+        witness: typeof goal.witness === "string" ? goal.witness.trim() : "",
+      }));
     await this.persist();
     this.refresh();
   }
@@ -269,25 +318,78 @@ export class TridotController {
     this.refresh();
   }
 
+  async saveSettings(input: Partial<SettingsDraft>): Promise<void> {
+    const current = this.settings();
+    const next = normalizeSettings(input, current);
+    if (input.extraHeaders !== undefined && normalizeHeaders(input.extraHeaders) === null) {
+      this.blockedReason = "Extra headers must be a JSON object of string values; nothing was saved.";
+      this.refresh();
+      return;
+    }
+    const target = vscode.ConfigurationTarget.Workspace;
+    const configuration = vscode.workspace.getConfiguration(CONFIG);
+    const pairs: Array<[string, unknown]> = [
+      ["provider.baseUrl", next.baseUrl],
+      ["provider.model", next.model],
+      ["provider.tiers", next.tiers],
+      ["provider.extraHeaders", JSON.parse(next.extraHeaders) as Record<string, string>],
+      ["session.budget", next.budget],
+      ["dots.decayMinutes", next.decayMinutes],
+      ["checks.correctness", next.correctnessCommand],
+      ["checks.witness", next.witnessCommand],
+      ["presence.idleSeconds", next.idleSeconds],
+      ["context.budgetChars", next.contextChars],
+      ["view.autoOpen", next.autoOpen],
+    ];
+    for (const [key, value] of pairs) {
+      await configuration.update(key, value, target);
+    }
+    this.blockedReason = null;
+    this.presence.setIdleMs(next.idleSeconds * 1000);
+    this.engine.setPolicy({
+      decayMs: next.decayMinutes * 60_000,
+      now: Date.now(),
+    });
+    await this.persist();
+    this.refresh();
+  }
+
   async raiseSkill(skill: SkillId, level: SkillLevel): Promise<void> {
     this.persisted.skills = { ...this.persisted.skills, [skill]: level };
     await this.persist();
     this.refresh();
   }
 
+  async setApiKey(): Promise<void> {
+    const value = await vscode.window.showInputBox({
+      title: "Tridot API key",
+      prompt: "Stored in VS Code SecretStorage, never in settings.",
+      password: true,
+      ignoreFocusOut: true,
+    });
+    if (!value) return;
+    await this.storeApiKey(value);
+  }
+
+  async storeApiKey(value: string): Promise<void> {
+    if (!value.trim()) return;
+    await this.context.secrets.store("tridot.apiKey", value.trim());
+    vscode.window.showInformationMessage("Tridot API key saved to SecretStorage.");
+    this.refresh();
+  }
+
   async probe(): Promise<void> {
-    const settings = vscode.workspace.getConfiguration("tridot");
     const apiKey = (await this.context.secrets.get("tridot.apiKey")) ?? "";
     const client = new OpenAICompatClient({
-      baseUrl: settings.get<string>("provider.baseUrl") ?? "https://api.openai.com/v1",
+      baseUrl: this.setting<string>("provider.baseUrl", DEFAULT_SETTINGS.baseUrl),
       apiKey,
-      model: settings.get<string>("provider.model") ?? "gpt-4o-mini",
-      headers: settings.get<Record<string, string>>("provider.extraHeaders") ?? {},
+      model: this.setting<string>("provider.model", DEFAULT_SETTINGS.model),
+      headers: this.setting<Record<string, string>>("provider.extraHeaders", {}),
     });
     try {
       const report: CapabilityReport = await probeProvider(client);
       this.providerReport = {
-        baseUrl: settings.get<string>("provider.baseUrl") ?? "",
+        baseUrl: client.baseUrl,
         model: client.model,
         reachable: report.reachable,
         streaming: report.streaming,
@@ -306,12 +408,11 @@ export class TridotController {
   }
 
   state(): PanelState {
-    const element = this.activePath ? this.engine.elementsIn(this.activePath)[0] : undefined;
-    const dots: ElementDots = element ? this.engine.dots(element.id) : emptyDots();
+    const dots = this.activePath ? this.dotsForPath(this.activePath) : emptyDots();
     return emptyPanelState({
       view: this.view,
       session: this.session,
-      dots,
+      dots: dots ?? emptyDots(),
       activePath: this.activePath,
       proposal: this.proposal,
       goals: this.persisted.goals,
@@ -319,13 +420,14 @@ export class TridotController {
       skills: this.persisted.skills,
       trail: this.trail.list(),
       provider: {
-        baseUrl: this.providerReport.baseUrl || vscode.workspace.getConfiguration("tridot").get<string>("provider.baseUrl") || "",
-        model: this.providerReport.model || vscode.workspace.getConfiguration("tridot").get<string>("provider.model") || "",
+        baseUrl: this.providerReport.baseUrl || this.setting<string>("provider.baseUrl", ""),
+        model: this.providerReport.model || this.setting<string>("provider.model", ""),
         reachable: this.providerReport.reachable,
         streaming: this.providerReport.streaming,
         tools: this.providerReport.tools,
         notes: this.providerReport.notes,
       },
+      settings: this.settings(),
       blockedReason: this.blockedReason,
       budget: { spent: this.session?.spent ?? 0, total: this.session?.budget ?? this.budget() },
       error: null,
@@ -333,9 +435,43 @@ export class TridotController {
   }
 
   refresh(): void {
+    // Advance the decay clock: without this the policy's `now` stays frozen at
+    // activation, so evidence never goes stale for the length of a window.
+    this.engine.setPolicy({ now: Date.now() });
     const state = this.state();
-    this.panel.update(state);
+    this.viewProvider.update(state);
+    this.page?.update(state);
+    this.decorations.refresh();
     this.updateStatusBar(state);
+  }
+
+  dotsForPath(path: string): ElementDots | undefined {
+    const element = this.engine.elementsIn(path)[0];
+    if (!element) return undefined;
+    // Every tracked file carries the three dots, grey until evidence turns them
+    // green; hiding them while they are all "none" made them vanish.
+    return this.engine.dots(element.id);
+  }
+
+  private settings(): SettingsDraft {
+    const tiers = this.setting<Partial<ModelTiers>>("provider.tiers", DEFAULT_SETTINGS.tiers);
+    return {
+      baseUrl: this.setting<string>("provider.baseUrl", DEFAULT_SETTINGS.baseUrl),
+      model: this.setting<string>("provider.model", DEFAULT_SETTINGS.model),
+      tiers: { ...DEFAULT_SETTINGS.tiers, ...tiers },
+      extraHeaders: JSON.stringify(this.setting<Record<string, string>>("provider.extraHeaders", {}), null, 2),
+      budget: this.setting<number>("session.budget", DEFAULT_SETTINGS.budget),
+      decayMinutes: this.setting<number>("dots.decayMinutes", DEFAULT_SETTINGS.decayMinutes),
+      correctnessCommand: this.setting<string>("checks.correctness", DEFAULT_SETTINGS.correctnessCommand),
+      witnessCommand: this.setting<string>("checks.witness", DEFAULT_SETTINGS.witnessCommand),
+      idleSeconds: this.setting<number>("presence.idleSeconds", DEFAULT_SETTINGS.idleSeconds),
+      contextChars: this.setting<number>("context.budgetChars", DEFAULT_SETTINGS.contextChars),
+      autoOpen: this.setting<boolean>("view.autoOpen", DEFAULT_SETTINGS.autoOpen),
+    };
+  }
+
+  private setting<T>(key: string, fallback: T): T {
+    return vscode.workspace.getConfiguration(CONFIG).get<T>(key) ?? fallback;
   }
 
   private updateStatusBar(state: PanelState): void {
@@ -366,7 +502,7 @@ export class TridotController {
   }
 
   private budget(): number {
-    return vscode.workspace.getConfiguration("tridot").get<number>("session.budget") ?? DEFAULT_BUDGET;
+    return this.setting<number>("session.budget", DEFAULT_BUDGET);
   }
 
   private async persist(): Promise<void> {
@@ -374,7 +510,7 @@ export class TridotController {
       ...this.persisted,
       schema: 1,
       session: this.session,
-      elements: [...this.engineElements()],
+      elements: this.engineElements(),
       evidence: this.engine.store.all(),
       trail: this.trail.list(),
     };
@@ -407,6 +543,12 @@ export class TridotController {
       case "saveRules":
         await this.saveRules(message.packs);
         return;
+      case "saveSettings":
+        await this.saveSettings(message.settings);
+        return;
+      case "apiKey":
+        await this.storeApiKey(message.value);
+        return;
       case "raiseSkill":
         await this.raiseSkill(message.skill, message.level);
         return;
@@ -433,8 +575,14 @@ export class TridotController {
         return this.revert();
       case "probe":
         return this.probe();
+      case "setApiKey":
+        return this.setApiKey();
       case "refresh":
         return this.refresh();
+      case "openPanel":
+        return this.open("session");
+      case "showSettings":
+        return this.showSettings();
       default:
         return this.refresh();
     }

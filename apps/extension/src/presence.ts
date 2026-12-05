@@ -9,10 +9,14 @@ export class PresenceTracker {
   private lastActivity: number;
 
   constructor(
-    private readonly idleMs = 60_000,
+    private idleMs = 60_000,
     now = Date.now(),
   ) {
     this.lastActivity = now;
+  }
+
+  setIdleMs(idleMs: number): void {
+    this.idleMs = idleMs;
   }
 
   noteActivity(now = Date.now()): void {

@@ -94,6 +94,12 @@ export class ThreeDotEngine {
     this.cache.clear();
   }
 
+  /** Restore persisted evidence so dots survive a window reload. */
+  loadEvidence(evidence: Evidence[]): void {
+    this.store.load(evidence);
+    this.cache.clear();
+  }
+
   elementsIn(path: string): ProjectElement[] {
     return [...this.elements.values()].filter((e) => e.path === path);
   }

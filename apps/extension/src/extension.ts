@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { SKILLS, type SkillId, type SkillLevel } from "@tridot/core";
 import { TridotController } from "./controller.js";
+import { VIEW_ID } from "./protocol.js";
 
 let controller: TridotController | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -9,6 +10,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const instance = new TridotController(context);
   controller = instance;
   await instance.initialize();
+
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(VIEW_ID, instance.viewSurface, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+  );
+  context.subscriptions.push(vscode.window.registerFileDecorationProvider(instance.decorationSurface));
 
   const commands: Array<[string, () => unknown]> = [
     ["tridot.openPanel", () => instance.open("session")],
@@ -21,7 +29,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ["tridot.editGoals", () => instance.open("goals")],
     ["tridot.editRules", () => instance.open("rules")],
     ["tridot.showTrail", () => instance.open("trail")],
+    ["tridot.showSettings", () => instance.showSettings()],
     ["tridot.probeProvider", () => instance.probe()],
+    ["tridot.setApiKey", () => instance.setApiKey()],
     [
       "tridot.raiseSkill",
       async () => {
@@ -40,20 +50,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         );
         if (!level) return;
         await instance.raiseSkill(skill.id as SkillId, level.label as SkillLevel);
-      },
-    ],
-    [
-      "tridot.setApiKey",
-      async () => {
-        const value = await vscode.window.showInputBox({
-          title: "Tridot API key",
-          prompt: "Stored in VS Code SecretStorage, never in settings.",
-          password: true,
-          ignoreFocusOut: true,
-        });
-        if (!value) return;
-        await context.secrets.store("tridot.apiKey", value);
-        void vscode.window.showInformationMessage("Tridot API key saved to SecretStorage.");
       },
     ],
   ];
@@ -75,6 +71,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   timer = setInterval(() => instance.tick(), 15_000);
   context.subscriptions.push({ dispose: () => timer && clearInterval(timer) });
   context.subscriptions.push({ dispose: () => instance.dispose() });
+
+  // Each window activates its own extension host, so this opens the panel once
+  // per window. Users who do not want it can turn it off in Settings.
+  const autoOpen = vscode.workspace.getConfiguration("tridot").get<boolean>("view.autoOpen");
+  if (autoOpen !== false) {
+    await instance.open("session");
+  }
 }
 
 export function deactivate(): void {

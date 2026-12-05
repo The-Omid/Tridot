@@ -23,9 +23,20 @@
       { "command": "tridot.editRules", "title": "Tridot: Edit Rule Packs", "category": "Tridot" },
       { "command": "tridot.raiseSkill", "title": "Tridot: Raise a Skill Level", "category": "Tridot" },
       { "command": "tridot.probeProvider", "title": "Tridot: Probe Model Endpoint", "category": "Tridot" },
+      { "command": "tridot.showSettings", "title": "Tridot: Settings", "category": "Tridot" },
       { "command": "tridot.showTrail", "title": "Tridot: Show Trail", "category": "Tridot" },
       { "command": "tridot.setApiKey", "title": "Tridot: Set API Key", "category": "Tridot" }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "tridot", "title": "Tridot", "icon": "media/tridot.svg" }
+      ]
+    },
+    "views": {
+      "tridot": [
+        { "type": "webview", "id": "tridot.session", "name": "Session" }
+      ]
+    },
     "configuration": {
       "title": "Tridot",
       "properties": {
@@ -84,6 +95,11 @@
           "type": "number",
           "default": 60,
           "description": "Seconds without editor activity before Tridot considers you resting and stops proposing."
+        },
+        "tridot.view.autoOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the Tridot panel in the sidebar when a window starts."
         }
       }
     },

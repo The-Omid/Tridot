@@ -130,6 +130,17 @@ describe("three-dot engine", () => {
     expect(explanation.reason).toBe("mock leaked");
     expect(explanation.evidence).toHaveLength(1);
   });
+
+  it("keeps dots after a reload restores elements and evidence", () => {
+    const first = new ThreeDotEngine({ decayMs: 60_000, now: T0 });
+    const el = first.upsert({ path: "src/a.ts" });
+    first.record(el.id, { kind: "runtime", dot: 0, pass: true, summary: "runs", producer: "test" });
+
+    const reloaded = new ThreeDotEngine({ decayMs: 60_000, now: T0 });
+    reloaded.load([first.element(el.id)!]);
+    reloaded.loadEvidence(first.store.byElement(el.id));
+    expect(reloaded.dots(el.id)[0]!.state).toBe("pass");
+  });
 });
 
 describe("skill gating", () => {

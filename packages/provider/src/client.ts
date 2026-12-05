@@ -31,6 +31,10 @@ export class OpenAICompatClient {
     return this.config.model;
   }
 
+  get baseUrl(): string {
+    return normalizeBaseUrl(this.config.baseUrl);
+  }
+
   private url(path: string): string {
     return `${normalizeBaseUrl(this.config.baseUrl)}${path}`;
   }
