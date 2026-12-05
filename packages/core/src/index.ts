@@ -7,3 +7,4 @@ export * from "./skills.js";
 export * from "./rules.js";
 export * from "./goals.js";
 export * from "./trail.js";
+export * from "./brief.js";

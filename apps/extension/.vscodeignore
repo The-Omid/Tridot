@@ -1,8 +1,10 @@
-# Only the bundled extension is shipped; sources, tests and build config stay out.
+.vscodeignore
 src/**
 test/**
-build.mjs
+node_modules/**
+*.ts
 tsconfig.json
 vitest.config.ts
-dist/extension.js.map
-**/*.ts
+build.mjs
+.pnpm/**
+dist/*.map

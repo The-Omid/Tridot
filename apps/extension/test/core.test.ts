@@ -98,9 +98,12 @@ describe("panel markup", () => {
     expect(html).toContain('id="add-goal"');
     expect(html).toContain('data-field="witness"');
     expect(html).toContain('data-setting="');
-    expect(html).toContain('field("correctnessCommand"');
-    expect(html).toContain('field("baseUrl"');
-    expect(html).toContain('data-cmd="setApiKey"');
+    // Provider and check commands live only in the central Settings page:
+    // the sidebar shows their status and links there, no input fields.
+    expect(html).toContain('data-cmd="showSettings"');
+    expect(html).not.toContain('field("baseUrl"');
+    expect(html).not.toContain('field("correctnessCommand"');
+    expect(html).not.toContain('data-cmd="setApiKey"');
   });
 
   it("ships a nonce-based CSP and no inline event handlers", () => {

@@ -129,6 +129,16 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
   .goal.bad { border-color: #d29922; }
   .goal .actions { margin-top: 6px; }
   .goal .actions button { flex: 0 0 auto; }
+  textarea.brief { min-height: 96px; font-family: var(--vscode-font-family, system-ui); }
+  ul.steps, ul.changes, ul.history, ul.constraints { list-style: none; padding-left: 0; }
+  ul.steps li { opacity: .9; margin: 3px 0; }
+  .chg { border-left: 2px solid var(--td-border); padding-left: 7px; margin: 5px 0; }
+  .chg.apply { border-color: #3fb950; }
+  .chg.review { border-color: #d29922; }
+  .chg.blocked { border-color: #f85149; }
+  .warn-note { color: #e0b341; }
+  details { margin-top: 6px; } summary { cursor: pointer; }
+  button[disabled] { opacity: .5; cursor: default; }
   .empty { opacity: .75; font-style: italic; }
   h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; opacity: .8; margin: 14px 0 6px; }
   ul { padding-left: 16px; margin: 5px 0; } li { margin: 2px 0; }
@@ -177,6 +187,13 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
   let view = "session";
   let goals = [];
   let goalsDirty = false;
+  // The composer's text is kept here so a state push never eats a draft.
+  let briefDraft = "";
+
+  function field(key, label, value, type) {
+    return '<label>' + esc(label) + '</label><input data-setting="' + key + '" type="' + (type || "text") +
+      '" value="' + esc(value) + '" />';
+  }
 
   function esc(value) {
     return String(value == null ? "" : value)
@@ -201,14 +218,123 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
     }).join("") + '</div>';
   }
 
+  function changeList(items) {
+    if (!items.length) return "";
+    const shown = items.slice(0, 12);
+    const html = shown.map(function (c) {
+      return '<li class="chg ' + esc(c.status) + '"><span class="pill">' + esc(c.section) + '</span> ' + esc(c.text) +
+        (c.reason ? '<div class="muted">' + esc(c.reason) + '</div>' : '') + '</li>';
+    }).join("");
+    const rest = items.length > shown.length
+      ? '<li class="muted">and ' + (items.length - shown.length) + ' more</li>'
+      : "";
+    return '<ul class="changes">' + html + rest + '</ul>';
+  }
+
+  function briefCard() {
+    const b = state.brief;
+    if (!b) return "";
+    const pinned = b.constraints.filter(function (c) { return c.pinned; });
+    const custom = b.constraints.filter(function (c) { return !c.pinned; });
+    let html = '<div class="card"><div class="row"><strong>' + esc(b.title) + '</strong>' +
+      '<span class="pill">revision ' + b.revision + '</span></div>';
+    if (b.summary) html += '<p>' + esc(b.summary) + '</p>';
+    html += '<div class="row"><span class="muted">Goals</span><span>' + b.goals + '</span></div>' +
+      '<div class="row"><span class="muted">Session rules</span><span>' + b.rules + '</span></div>' +
+      '<div class="row"><span class="muted">Scope</span><span>' + esc(b.scope.join(", ")) + '</span></div>' +
+      (b.checks.correctness ? '<div class="row"><span class="muted">Checks</span><span>' + esc(b.checks.correctness) + '</span></div>' : "") +
+      (b.checks.witness ? '<div class="row"><span class="muted">Witness</span><span>' + esc(b.checks.witness) + '</span></div>' : "");
+    html += '<details><summary class="muted">' + pinned.length + ' pinned Tridot rules · ' +
+      custom.length + ' of yours</summary><ul class="constraints">';
+    html += pinned.map(function (c) {
+      return '<li><span class="pill">pinned</span> ' + esc(c.text) + '</li>';
+    }).join("");
+    html += custom.map(function (c) {
+      return '<li><span class="pill">' + esc(c.kind) + '</span> ' + esc(c.text) + '</li>';
+    }).join("");
+    html += '</ul></details>';
+    html += '<div class="row"><span class="muted">Updated</span><span>' +
+      esc(new Date(b.updatedAt).toLocaleString()) + '</span></div>';
+    html += '<div class="actions"><button id="undo-brief"' + (b.canUndo ? "" : " disabled") +
+      '>Undo last change</button></div>';
+    if (b.history.length) {
+      html += '<details><summary class="muted">Story · ' + b.history.length + ' revision(s)</summary>' +
+        '<ul class="history">' + b.history.map(function (h) {
+          return '<li><span class="pill">r' + h.revision + '</span> ' + esc(h.summary) +
+            ' <span class="muted">' + esc(new Date(h.at).toLocaleDateString()) + '</span></li>';
+        }).join("") + '</ul></details>';
+    }
+    return html + '</div>';
+  }
+
+  function briefPlanCard() {
+    const p = state.briefPlan;
+    if (!p) return "";
+    const apply = p.changes.filter(function (c) { return c.status === "apply"; });
+    const review = p.changes.filter(function (c) { return c.status === "review"; });
+    const blocked = p.changes.filter(function (c) { return c.status === "blocked"; });
+    const source = p.source === "model" ? "read by the model"
+      : p.source === "offline" ? "read offline" : "offline reading (model unavailable)";
+    let html = '<div class="card plan"><div class="row"><strong>' +
+      (p.mode === "create" ? "New session from your words" : "Session update from your words") +
+      '</strong><span class="pill">' + esc(source) + '</span></div>' +
+      '<ul class="steps">' + p.steps.map(function (s) {
+        return '<li><strong>' + esc(s.name) + '</strong> <span class="muted">' + esc(s.detail) + '</span></li>';
+      }).join("") + '</ul>';
+    if (apply.length) html += '<h2>Will be applied</h2>' + changeList(apply);
+    else html += '<p class="muted">Nothing new to apply.</p>';
+    if (review.length) {
+      html += '<h2>Kept for your yes</h2><p class="muted">These change what the session already agreed to. ' +
+        'They stay as written unless you apply them.</p>' + changeList(review);
+    }
+    if (blocked.length) html += '<h2>Blocked</h2>' + changeList(blocked);
+    p.notes.forEach(function (note) { html += '<p class="warn-note">' + esc(note) + '</p>'; });
+    html += '<div class="actions"><button class="primary" id="apply-brief">' +
+      (p.mode === "create" ? "Apply and start session" : "Apply") + '</button>';
+    if (review.length) html += '<button id="apply-brief-review">Apply + ' + review.length + ' review</button>';
+    html += '<button id="discard-brief">Discard</button></div></div>';
+    return html;
+  }
+
+  function briefComposer() {
+    const b = state.brief;
+    const label = b ? "Update the session in your own words" : "Describe the project; Tridot builds the session";
+    const placeholder = b
+      ? "e.g. add a rule: never log access tokens; the export lives under src/export/"
+      : "e.g. We are building a checkout for a storefront. A guest can pay with a saved card " +
+        "(witness: POST /checkout returns 201). Never log card numbers. Run pnpm test.";
+    return '<h2>Session skill</h2><div class="card">' +
+      '<p class="muted">Goals, rules, checks and scope come out of what you write. Nothing changes until you apply.</p>' +
+      '<label>' + esc(label) + '</label>' +
+      '<textarea id="brief-input" class="brief" placeholder="' + esc(placeholder) + '">' + esc(briefDraft) + '</textarea>' +
+      '<div class="actions"><button class="primary" id="compose-brief"' + (state.briefBusy ? " disabled" : "") + '>' +
+      (state.briefBusy ? "Reading…" : b ? "Read and preview" : "Compose session") + '</button></div>' +
+      '<p class="muted">Ctrl+Enter sends it. Rules already in force are kept; changing or removing one waits for your yes.</p>' +
+      '</div>';
+  }
+
   function sessionView() {
     const s = state.session;
-    if (!s) {
-      return '<div class="card"><p class="empty">No session. Start one to let Tridot propose.</p>' +
-        '<div class="actions"><button class="primary" data-cmd="startSession">Start session</button></div></div>' +
-        '<div class="card">' + dotLine(state.dots) + '<p class="muted">' + esc(state.activePath || "No file selected") + '</p></div>';
+    const profile = state.profile;
+    let html = "";
+    if (profile) {
+      html += '<div class="card"><div class="row"><strong>Project</strong><span class="pill">auto</span></div>' +
+        '<div class="row"><span class="muted">Detected</span><span>' + esc(profile.name) + '</span></div>' +
+        (profile.correctnessCommand ? '<div class="row"><span class="muted">Checks</span><span>' + esc(profile.correctnessCommand) + '</span></div>' : "") +
+        (profile.witnessCommand ? '<div class="row"><span class="muted">Witness</span><span>' + esc(profile.witnessCommand) + '</span></div>' : "") +
+        '<div class="actions"><button data-cmd="showSettings">Adjust in Settings</button></div></div>';
     }
-    let html = '<div class="card"><div class="row"><strong>Session</strong><span class="pill">' +
+    html += briefCard();
+    html += briefPlanCard();
+    if (!state.briefPlan) html += briefComposer();
+    if (!s) {
+      html += '<div class="card"><p class="empty">' +
+        (state.brief ? "The brief is ready. Start the session and Tridot works from it." : "No session. Start one to let Tridot propose.") +
+        '</p><div class="actions"><button class="primary" data-cmd="startSession">Start session</button></div></div>' +
+        '<div class="card">' + dotLine(state.dots) + '<p class="muted">' + esc(state.activePath || "No file selected") + '</p></div>';
+      return html;
+    }
+    html += '<div class="card"><div class="row"><strong>Session</strong><span class="pill">' +
       esc(s.presence) + '</span></div>' +
       '<div class="row"><span class="muted">Budget</span><span>' + s.spent + ' / ' + s.budget + '</span></div>' +
       '<div class="row"><span class="muted">Accepted / rejected</span><span>' + s.accepted + ' / ' + s.rejected + '</span></div>' +
@@ -276,32 +402,20 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
 
   function settingsView() {
     const s = state.settings;
+    // Provider and check commands live in one place: the full Settings page
+    // (data-cmd="showSettings"). The sidebar stays a status surface.
     const provider = state.provider;
-    function field(key, label, value, type) {
-      return '<label>' + esc(label) + '</label><input data-setting="' + key + '" type="' + (type || "text") +
-        '" value="' + esc(value) + '" />';
-    }
-    return '<h2>Model</h2><div class="card">' +
-      field("baseUrl", "API base URL", s.baseUrl) +
-      field("model", "Model", s.model) +
-      '<div class="actions"><button data-cmd="setApiKey">Set API key</button>' +
-      '<button data-cmd="probe">Probe endpoint</button></div>' +
-      (provider.reachable ? '<p class="muted">Reachable · streaming ' + (provider.streaming ? "yes" : "no") +
-        ' · tools ' + (provider.tools ? "yes" : "no") + '</p>' : "") +
-      (provider.notes.length ? '<ul>' + provider.notes.map(function (n) { return '<li class="muted">' + esc(n) + '</li>'; }).join("") + '</ul>' : "") +
-      '</div>' +
-      '<h2>Session and dots</h2><div class="card">' +
+    return '<h2>Connection</h2><div class="card">' +
+      '<div class="row"><span class="muted">Endpoint</span><span>' + esc(provider.baseUrl || s.baseUrl || "Not set") + '</span></div>' +
+      '<div class="row"><span class="muted">Model</span><span>' + esc(s.model || "Not set") + '</span></div>' +
+      '<div class="row"><span class="muted">Status</span><span>' + (provider.reachable ? "Connected" : "Not verified") + '</span></div>' +
+      '<div class="actions"><button data-cmd="showSettings">Open Settings</button></div></div>' +
+      '<h2>Session</h2><div class="card">' +
       field("budget", "Ghost steps per session", s.budget, "number") +
       field("decayMinutes", "Dot decay (minutes)", s.decayMinutes, "number") +
       field("idleSeconds", "Resting after (seconds)", s.idleSeconds, "number") +
       '</div>' +
-      '<h2>Checks</h2><div class="card">' +
-      field("correctnessCommand", "Correctness command", s.correctnessCommand) +
-      field("witnessCommand", "Witness command", s.witnessCommand) +
-      '<p class="muted">Without these two commands the Correctness and Goal dots stay red.</p>' +
-      '</div>' +
-      '<div class="actions"><button class="primary" id="save-settings">Save settings</button>' +
-      '<button data-cmd="showSettings">Open full settings page</button></div>' +
+      '<div class="actions"><button class="primary" id="save-settings">Save settings</button></div>' +
       '<h2>Skills</h2><div class="card">' + Object.keys(state.skills).map(function (id) {
         return '<div class="row"><span>' + esc(id) + '</span><span class="muted">' + esc(state.skills[id]) + '</span></div>';
       }).join("") + '</div>';
@@ -359,6 +473,10 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
   // "Add goal" and register the same handler several times.
   document.addEventListener("input", function (event) {
     const input = event.target;
+    if (input && input.id === "brief-input") {
+      briefDraft = input.value;
+      return;
+    }
     if (!input || !input.dataset || !input.dataset.field) return;
     const row = input.closest(".goal");
     if (!row) return;
@@ -372,6 +490,16 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
   });
 
   document.addEventListener("focusout", repaintIfStale);
+
+  document.addEventListener("keydown", function (event) {
+    if (!event.target || event.target.id !== "brief-input") return;
+    if (!(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
+    event.preventDefault();
+    const text = event.target.value;
+    if (!text.trim()) return;
+    briefDraft = text;
+    send({ type: "composeBrief", description: text, mode: state && state.brief ? "update" : "create" });
+  });
 
   document.addEventListener("click", function (event) {
     const tab = event.target.closest(".tab");
@@ -414,6 +542,32 @@ export function renderHtml(scriptNonce: string, cspSource: string): string {
       } catch (err) {
         toast("Rule packs are not valid JSON: " + err.message, "error");
       }
+      return;
+    }
+    if (event.target.closest("#compose-brief")) {
+      const input = document.getElementById("brief-input");
+      const text = input ? input.value : briefDraft;
+      briefDraft = text;
+      if (text.trim()) send({ type: "composeBrief", description: text, mode: state && state.brief ? "update" : "create" });
+      else toast("Write a sentence or two first.", "warn");
+      return;
+    }
+    if (event.target.closest("#apply-brief")) {
+      send({ type: "applyBrief", includeReview: false });
+      briefDraft = "";
+      return;
+    }
+    if (event.target.closest("#apply-brief-review")) {
+      send({ type: "applyBrief", includeReview: true });
+      briefDraft = "";
+      return;
+    }
+    if (event.target.closest("#discard-brief")) {
+      send({ type: "discardBrief" });
+      return;
+    }
+    if (event.target.closest("#undo-brief")) {
+      send({ type: "undoBrief" });
       return;
     }
     const action = event.target.closest("[data-cmd]");

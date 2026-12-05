@@ -2,6 +2,9 @@ import * as vscode from "vscode";
 import { SKILLS, type SkillId, type SkillLevel } from "@tridot/core";
 import { TridotController } from "./controller.js";
 import { VIEW_ID } from "./protocol.js";
+import { InlineSuggester } from "./inline-suggest.js";
+import { detectProjectProfile, type ProjectProfile } from "./project-profile.js";
+import { featherEvidence } from "./feather-verify.js";
 
 let controller: TridotController | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -10,6 +13,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const instance = new TridotController(context);
   controller = instance;
   await instance.initialize();
+  instance.registerEditorHooks();
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(VIEW_ID, instance.viewSurface, {
@@ -28,6 +32,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ["tridot.revertFile", () => instance.revert()],
     ["tridot.editGoals", () => instance.open("goals")],
     ["tridot.editRules", () => instance.open("rules")],
+    ["tridot.composeSession", () => instance.open("session")],
+    ["tridot.updateSession", () => instance.open("session")],
+    ["tridot.undoSessionChange", () => instance.undoBrief()],
     ["tridot.showTrail", () => instance.open("trail")],
     ["tridot.showSettings", () => instance.showSettings()],
     ["tridot.probeProvider", () => instance.probe()],

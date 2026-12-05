@@ -83,12 +83,18 @@ The idea and nature of Tridot are still under research and development (R&D) and
 
 The prototype files above are the idea. Next to them is a working TypeScript implementation:
 
-- `packages/core` — the three dots, evidence, session budget and presence gate, skills S1–S6, rule packs, goals, trail.
+- `packages/core` — the three dots, evidence, session budget and presence gate, skills S1–S7, rule packs, goals, trail, and the durable session brief (goals, rules, constraints, checks, scope, revision history) with its safe merge.
 - `packages/provider` — one OpenAI-compatible client (any custom base URL): streaming, tool calls, retries, capability probe, tier routing, cost meter.
 - `packages/context` — symbol chunks, import graph, BM25 + local vector hybrid retrieval, budgeted context packs.
 - `packages/verify` — vm sandbox, mock registry, contract checks, mutation runner, seeded fuzzer.
-- `packages/agent` — the proposal-only loop: reads and proposes, never writes; repairs are capped; a dot goes green only with cited evidence.
+- `packages/agent` — the proposal-only loop: reads and proposes, never writes; repairs are capped; a dot goes green only with cited evidence. Also the session compiler S7: a description plus the project profile become a strict JSON brief, with a deterministic English/Persian reader as the floor when no model answers.
 - `apps/extension` — the VS Code extension: activation, status bar, commands, `.tridot/` state, SecretStorage key, presence tracking, and one webview with session, results, goals, rules, trail and settings surfaces.
+
+### The session brief
+
+A session is not a scratch pad. When it starts, the developer describes the project in their own words and Tridot composes a brief: goals with witnesses, rules, project-wide constraints, the check commands that count as proof, and the folders in scope. The brief lives in `.tridot/state.json` for the life of the repository, survives closing the session, and is shown beside the session.
+
+It is revised the same way it is created. A description mid-project ("add a rule: never log access tokens") produces a preview; additions apply, changes and removals of what was already agreed wait for an explicit yes, and Tridot's pinned rules — propose only, evidence, witness, smallest edit, no secrets, read first — can never be removed or reworded by a description. Every accepted revision is undoable and leaves a readable entry in the story.
 
 ```bash
 pnpm install

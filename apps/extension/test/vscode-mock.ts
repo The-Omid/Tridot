@@ -139,6 +139,7 @@ export const __mock: {
   panels: MockWebviewPanel[];
   viewProviders: Map<string, { resolveWebviewView: (view: MockWebviewView) => void }>;
   decorationProviders: Array<{ provideFileDecoration: (uri: Uri) => unknown }>;
+  inlineProviders: Array<{ provideInlineCompletionItems: (...args: unknown[]) => unknown }>;
   statusBarItems: MockStatusBarItem[];
   commands: Map<string, (...args: unknown[]) => unknown>;
   executed: string[];
@@ -153,6 +154,7 @@ export const __mock: {
   panels: [],
   viewProviders: new Map(),
   decorationProviders: [],
+  inlineProviders: [],
   statusBarItems: [],
   commands: new Map(),
   executed: [],
@@ -213,6 +215,12 @@ export const workspace = {
   onDidChangeTextDocument() {
     return { dispose: () => {} };
   },
+  onDidSaveTextDocument() {
+    return { dispose: () => {} };
+  },
+  onDidOpenTextDocument() {
+    return { dispose: () => {} };
+  },
 };
 
 export const window = {
@@ -258,6 +266,22 @@ export const window = {
   },
   onDidChangeTextEditorSelection() {
     return { dispose: () => {} };
+  },
+  onDidSaveTextDocument() {
+    return { dispose: () => {} };
+  },
+  onDidOpenTextDocument() {
+    return { dispose: () => {} };
+  },
+};
+
+export const languages = {
+  registerInlineCompletionItemProvider(
+    _selector: unknown,
+    provider: { provideInlineCompletionItems: (...args: unknown[]) => unknown },
+  ) {
+    __mock.inlineProviders.push(provider);
+    return { dispose: () => __mock.inlineProviders.pop() };
   },
 };
 

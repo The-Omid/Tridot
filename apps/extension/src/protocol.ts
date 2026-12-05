@@ -76,6 +76,55 @@ export interface PanelState {
   blockedReason: string | null;
   budget: { spent: number; total: number };
   error: string | null;
+  /** Auto-detected project profile, shown at the top of the sidebar. */
+  profile: { name: string; correctnessCommand: string | null; witnessCommand: string | null } | null;
+  /** The durable session brief, when one has been composed. */
+  brief: BriefView | null;
+  /** A composed-but-not-applied change to the brief. */
+  briefPlan: BriefPlanView | null;
+  /** True while the model is reading a description. */
+  briefBusy: boolean;
+}
+
+export interface BriefHistoryView {
+  revision: number;
+  at: number;
+  mode: "create" | "update";
+  summary: string;
+}
+
+export interface BriefView {
+  title: string;
+  summary: string;
+  goals: number;
+  rules: number;
+  constraints: Array<{ id: string; text: string; kind: string; pinned: boolean }>;
+  scope: string[];
+  checks: { correctness: string; witness: string };
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+  history: BriefHistoryView[];
+  canUndo: boolean;
+}
+
+export type BriefChangeStatus = "apply" | "review" | "blocked";
+
+export interface BriefPlanView {
+  mode: "create" | "update";
+  source: "model" | "offline" | "fallback";
+  steps: Array<{ id: string; name: string; detail: string }>;
+  changes: Array<{
+    section: string;
+    action: string;
+    status: BriefChangeStatus;
+    text: string;
+    reason?: string;
+  }>;
+  counts: { added: number; kept: number; review: number; blocked: number };
+  notes: string[];
+  description: string;
+  hasReview: boolean;
 }
 
 export type HostCommand =
@@ -107,7 +156,11 @@ export type FromWebview =
   | { type: "saveRules"; packs: RulePack[] }
   | { type: "saveSettings"; settings: SettingsDraft }
   | { type: "apiKey"; value: string }
-  | { type: "raiseSkill"; skill: SkillId; level: SkillLevel };
+  | { type: "raiseSkill"; skill: SkillId; level: SkillLevel }
+  | { type: "composeBrief"; description: string; mode: "create" | "update" }
+  | { type: "applyBrief"; includeReview?: boolean }
+  | { type: "discardBrief" }
+  | { type: "undoBrief" };
 
 export function isFromWebview(value: unknown): value is FromWebview {
   if (!value || typeof value !== "object") return false;
@@ -120,7 +173,11 @@ export function isFromWebview(value: unknown): value is FromWebview {
     type === "saveRules" ||
     type === "saveSettings" ||
     type === "apiKey" ||
-    type === "raiseSkill"
+    type === "raiseSkill" ||
+    type === "composeBrief" ||
+    type === "applyBrief" ||
+    type === "discardBrief" ||
+    type === "undoBrief"
   );
 }
 
@@ -140,6 +197,10 @@ export function emptyPanelState(overrides: Partial<PanelState> = {}): PanelState
     blockedReason: null,
     budget: { spent: 0, total: 0 },
     error: null,
+    profile: null,
+    brief: null,
+    briefPlan: null,
+    briefBusy: false,
     ...overrides,
   };
 }

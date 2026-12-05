@@ -4,14 +4,23 @@ import { promisify } from "node:util";
 import { dirname } from "node:path";
 import {
   closeSession,
+  createSessionDoc,
+  SESSION_PACK_ID,
   DEFAULT_BUDGET,
   emptyDots,
+  planBriefMerge,
+  reviseSessionDoc,
   setPresence,
   startSession,
   Trail,
+  undoSessionDoc,
+  withBriefPacks,
+  type BriefMode,
+  type BriefPlan,
   type ElementDots,
   type Goal,
   type RulePack,
+  type SessionDoc,
   type SessionState,
   type SkillId,
   type SkillLevel,
@@ -20,13 +29,20 @@ import { ContextEngine } from "@tridot/context";
 import {
   acceptProposal,
   AgentLoop,
+  compileBrief,
   rejectProposal,
   revertFile,
   ThreeDotEngine,
+  type BriefComplete,
+  type BriefSkillStep,
+  type BriefSource,
   type Proposal,
 } from "@tridot/agent";
 import { OpenAICompatClient, probeProvider, type CapabilityReport } from "@tridot/provider";
 import { VscodeHost, workspaceRoot } from "./host.js";
+import { InlineSuggester } from "./inline-suggest.js";
+import { detectProjectProfile, type ProjectProfile } from "./project-profile.js";
+import { featherEvidence } from "./feather-verify.js";
 import { DotDecorationProvider } from "./decorations.js";
 import { PresenceTracker } from "./presence.js";
 import {
@@ -36,6 +52,8 @@ import {
   normalizeSettings,
   type FromWebview,
   type ModelTiers,
+  type BriefPlanView,
+  type BriefView,
   type PanelState,
   type ProviderInfo,
   type SettingsDraft,
@@ -68,6 +86,18 @@ export class TridotController {
   private indexed = false;
   private view: ViewName = "session";
   private page: SettingsPage | undefined;
+  private profile: ProjectProfile | null = null;
+  private suggester: InlineSuggester;
+  /** A composed brief change waiting for the developer's apply. */
+  private pendingBrief: {
+    plan: BriefPlan;
+    description: string;
+    mode: BriefMode;
+    source: BriefSource;
+    steps: BriefSkillStep[];
+    notes: string[];
+  } | null = null;
+  private briefBusy = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     const decayMs = this.setting<number>("dots.decayMinutes", 10) * 60_000;
@@ -80,6 +110,24 @@ export class TridotController {
     this.statusBar.text = "$(circle-outline) Tridot";
     this.statusBar.show();
     this.store = new FileStore(context.storageUri?.fsPath ?? context.globalStorageUri.fsPath);
+    this.suggester = new InlineSuggester(
+      () => this.currentClient(),
+      () => this.contextEngine,
+      () => this.persisted.goals,
+    );
+  }
+
+  /** A client for light calls (inline ghosts); null when unconfigured. */
+  private currentClient(): OpenAICompatClient | null {
+    const baseUrl = this.setting<string>("provider.baseUrl", "");
+    if (!baseUrl) return null;
+    return new OpenAICompatClient({
+      baseUrl,
+      apiKey: "",
+      model: this.setting<string>("provider.model", DEFAULT_SETTINGS.model),
+      headers: this.setting<Record<string, string>>("provider.extraHeaders", {}),
+      timeoutMs: 30_000,
+    });
   }
 
   async initialize(): Promise<void> {
@@ -93,9 +141,74 @@ export class TridotController {
     this.trail.load(this.persisted.trail);
     this.engine.load(this.persisted.elements);
     this.engine.loadEvidence(this.persisted.evidence);
+    // The brief owns the Goals tab and the session rule pack; re-project it so
+    // a hand-edited rules file can never silently drop the session's rules.
+    if (this.persisted.doc) this.syncBriefToTabs();
+    await this.detectProfile();
     this.trackActiveEditor();
     this.refresh();
   }
+
+  /**
+   * One settings surface, one detection pass: the project's own manifest files
+   * decide the check/witness commands unless the developer overrode them in
+   * Settings. Runs on activate and whenever a manifest file is saved.
+   */
+  async detectProfile(): Promise<void> {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+    if (!root) return;
+    this.profile = await detectProjectProfile({
+      read: async (name) => {
+        try {
+          return await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, name)).then((bytes) =>
+            Buffer.from(bytes).toString("utf8"),
+          );
+        } catch {
+          return null;
+        }
+      },
+    });
+    const overriddenCorrectness = this.setting<string>("checks.correctness", "");
+    const overriddenWitness = this.setting<string>("checks.witness", "");
+    this.profileCommands = {
+      correctness: overriddenCorrectness || this.profile?.correctnessCommand || "",
+      witness: overriddenWitness || this.profile?.witnessCommand || "",
+    };
+    if (this.profile) {
+      this.persisted.profile = {
+        name: this.profile.name,
+        packageManager: this.profile.packageManager,
+        correctnessCommand: this.profileCommands.correctness || null,
+        witnessCommand: this.profileCommands.witness || null,
+      };
+      // A brief composed offline before detection existed gets its commands now.
+      const brief = this.persisted.doc?.brief;
+      if (brief && (!brief.checks.correctness || !brief.checks.witness)) {
+        const plan = planBriefMerge(
+          brief,
+          {
+            checks: {
+              correctness: brief.checks.correctness || this.profileCommands.correctness,
+              witness: brief.checks.witness || this.profileCommands.witness,
+            },
+          },
+          { mode: "update", now: Date.now() },
+        );
+        if (plan.changes.some((change) => change.status === "apply")) {
+          this.persisted.doc = reviseSessionDoc(this.persisted.doc!, plan.brief, {
+            mode: "update",
+            description: "project profile detected",
+            summary: "Filled the check commands from the project profile",
+            changes: plan.changes.filter((change) => change.status === "apply").map((change) => change.text),
+            kept: plan.counts.kept,
+          });
+        }
+      }
+    }
+  }
+
+  /** Commands the verifier uses; falls back to the detected profile. */
+  private profileCommands: { correctness: string; witness: string } = { correctness: "", witness: "" };
 
   get viewSurface(): SessionViewProvider {
     return this.viewProvider;
@@ -109,6 +222,60 @@ export class TridotController {
     this.page?.dispose();
     this.statusBar.dispose();
     this.decorations.dispose();
+    this.suggester.dispose();
+  }
+
+  /**
+   * Wire the editor-facing surfaces: ghost-text suggestions and the feather
+   * verifier that records evidence on every save. Both are automatic — the
+   * developer never opens the sidebar to make a file's dots honest.
+   */
+  registerEditorHooks(): void {
+    this.context.subscriptions.push(
+      vscode.languages.registerInlineCompletionItemProvider(
+        { pattern: "**" },
+        this.suggester,
+      ),
+      vscode.workspace.onDidSaveTextDocument((doc) => void this.onSaved(doc)),
+      vscode.workspace.onDidOpenTextDocument((doc) => void this.onSaved(doc, true)),
+    );
+  }
+
+  /** Featherweight re-verification of one file; silent unless something failed. */
+  private async onSaved(doc: vscode.TextDocument, openOnly = false): Promise<void> {
+    if (doc.uri.scheme !== "file" || doc.languageId === "plaintext") return;
+    const relative = vscode.workspace.asRelativePath(doc.uri, false);
+    const element = this.engine.elementsIn(relative)[0];
+    if (!element) return;
+    const records = featherEvidence({
+      path: relative,
+      content: doc.getText(),
+      elementId: element.id,
+      version: openOnly ? 0 : (doc.version ?? 0),
+      goal: this.persisted.goals[0] ?? null,
+      rules: this.rulesFor(relative),
+    });
+    for (const record of records) {
+      this.engine.record(element.id, {
+        kind: record.kind,
+        dot: record.dot,
+        pass: record.pass,
+        summary: record.summary,
+        artifact: record.artifact,
+        producer: record.producer,
+        key: record.key,
+      });
+    }
+    this.refresh();
+  }
+
+  /** Error-level rules that apply to one path (same semantics as the verifier). */
+  private rulesFor(path: string) {
+    const dir = dirname(path);
+    return this.persisted.rulePacks
+      .filter((pack) => pack.scope.some((scope) => matches(scope, path) || (dir !== "." && scope.startsWith(dir))))
+      .flatMap((pack) => pack.rules.map((rule) => ({ ...rule, packId: pack.id, packPriority: pack.priority })))
+      .filter((rule) => rule.severity === "error");
   }
 
   /** The full-page settings editor tab, opened by the command or the sidebar. */
@@ -167,7 +334,11 @@ export class TridotController {
   }
 
   async startSession(): Promise<void> {
-    this.session = setPresence(startSession(Date.now(), this.budget()), this.presence.presence());
+    const now = Date.now();
+    this.session = setPresence(startSession(now, this.budget()), this.presence.presence());
+    // Opening a session never resets the brief: it only records that the story
+    // was continued, so goals and rules survive every close/open.
+    if (this.persisted.doc) this.persisted.doc = { ...this.persisted.doc, openedAt: now };
     this.blockedReason = null;
     await this.persist();
     this.refresh();
@@ -224,17 +395,10 @@ export class TridotController {
           return { code: failure.code ?? 1, stdout: failure.stdout ?? "", stderr: failure.stderr ?? String(err) };
         }
       },
-      correctnessCommand: () => this.setting<string>("checks.correctness", ""),
-      witnessCommand: () => this.setting<string>("checks.witness", ""),
+      correctnessCommand: () => this.profileCommands.correctness || this.setting<string>("checks.correctness", ""),
+      witnessCommand: () => this.profileCommands.witness || this.setting<string>("checks.witness", ""),
       priorSource: (path) => this.host!.readFile(path),
-      rulesFor: (path) => {
-        const packs = this.persisted.rulePacks;
-        const dir = dirname(path);
-        return packs
-          .filter((pack) => pack.scope.some((scope) => matches(scope, path) || (dir !== "." && scope.startsWith(dir))))
-          .flatMap((pack) => pack.rules.map((rule) => ({ ...rule, packId: pack.id, packPriority: pack.priority })))
-          .filter((rule) => rule.severity === "error");
-      },
+      rulesFor: (path) => this.rulesFor(path),
     });
 
     this.view = "session";
@@ -299,6 +463,196 @@ export class TridotController {
     this.refresh();
   }
 
+  /**
+   * The session skill. A description is read into a preview — goals, rules,
+   * constraints, checks and scope — and nothing is written until the developer
+   * applies it. A model answers when a provider is configured; the offline
+   * extractor is the floor so this works with no key at all.
+   */
+  async composeBrief(description: string, mode?: BriefMode): Promise<void> {
+    const text = (description ?? "").trim();
+    if (!text) {
+      this.blockedReason = "Describe the session in a sentence or two first.";
+      this.refresh();
+      return;
+    }
+    const resolvedMode: BriefMode = mode ?? (this.persisted.doc ? "update" : "create");
+    this.briefBusy = true;
+    this.blockedReason = null;
+    this.refresh();
+    try {
+      const compiled = await compileBrief(
+        {
+          description: text,
+          mode: resolvedMode,
+          current: this.persisted.doc?.brief ?? null,
+          profile: this.persisted.profile,
+          context: [
+            ...(this.activePath ? [`active file: ${this.activePath}`] : []),
+            ...(this.profile?.evidence?.length ? [`detected from: ${this.profile.evidence.join(", ")}`] : []),
+          ],
+        },
+        { complete: await this.briefComplete() },
+      );
+      this.pendingBrief = {
+        plan: planBriefMerge(this.persisted.doc?.brief ?? null, compiled.draft, {
+          mode: resolvedMode,
+          now: Date.now(),
+        }),
+        description: text,
+        mode: resolvedMode,
+        source: compiled.source,
+        steps: compiled.steps,
+        notes: compiled.notes,
+      };
+      this.view = "session";
+    } catch (error) {
+      this.blockedReason = `Could not compose the session: ${(error as Error).message}`;
+    } finally {
+      this.briefBusy = false;
+      this.refresh();
+    }
+  }
+
+  private async apiKey(): Promise<string> {
+    return (await this.context.secrets.get("tridot.apiKey")) ?? "";
+  }
+
+  /** A completion function for the compiler, or undefined when offline. */
+  private async briefComplete(): Promise<BriefComplete | undefined> {
+    const baseUrl = this.setting<string>("provider.baseUrl", DEFAULT_SETTINGS.baseUrl);
+    if (!baseUrl) return undefined;
+    // No key and no local endpoint means there is nothing to call: the offline
+    // reading is the honest answer, not a 401 after a timeout.
+    const apiKey = await this.apiKey();
+    const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/|$)/i.test(baseUrl);
+    if (!apiKey && !local) return undefined;
+    const model = this.setting<string>("provider.model", DEFAULT_SETTINGS.model);
+    const headers = parseHeaders(this.setting<Record<string, string>>("provider.extraHeaders", {}));
+    return async (request) => {
+      const client = new OpenAICompatClient({ baseUrl, apiKey, model, headers, timeoutMs: 45_000 });
+      const result = await client.complete({
+        messages: request.messages,
+        temperature: request.temperature,
+        maxTokens: request.maxTokens,
+        responseFormat: request.responseFormat,
+      });
+      return { text: result.text, usage: result.usage };
+    };
+  }
+
+  /** Apply the pending preview. Review items only land when `includeReview`. */
+  async applyBrief(includeReview = false): Promise<void> {
+    const pending = this.pendingBrief;
+    if (!pending) return;
+    const plan = includeReview
+      ? planBriefMerge(this.persisted.doc?.brief ?? null, pending.plan.draft, {
+          mode: pending.mode,
+          acceptReview: true,
+          now: Date.now(),
+        })
+      : pending.plan;
+    const applied = plan.changes.filter((change) => change.status === "apply");
+    if (!applied.length && this.persisted.doc) {
+      this.pendingBrief = null;
+      this.blockedReason = "Nothing to change: the description matched the session as it stands.";
+      this.refresh();
+      return;
+    }
+    const now = Date.now();
+    this.persisted.doc = this.persisted.doc
+      ? reviseSessionDoc(this.persisted.doc, plan.brief, {
+          mode: pending.mode,
+          description: pending.description,
+          summary: summarizePlan(plan),
+          changes: applied.map((change) => change.text),
+          kept: plan.counts.kept,
+        }, now)
+      : createSessionDoc(plan.brief, now, pending.description);
+    this.pendingBrief = null;
+    this.syncBriefToTabs();
+    if (!this.session) this.session = setPresence(startSession(now, this.budget()), this.presence.presence());
+    this.trail.push({
+      kind: "note",
+      target: "session",
+      summary: `Session brief r${this.persisted.doc.brief.revision}: ${summarizePlan(plan)}`,
+    });
+    await this.persist();
+    this.refresh();
+  }
+
+  async undoBrief(): Promise<void> {
+    if (!this.persisted.doc) return;
+    const undone = undoSessionDoc(this.persisted.doc, Date.now());
+    if (!undone) {
+      this.blockedReason = "There is nothing to undo yet.";
+      this.refresh();
+      return;
+    }
+    this.persisted.doc = undone;
+    this.pendingBrief = null;
+    this.syncBriefToTabs();
+    await this.persist();
+    this.refresh();
+  }
+
+  /** The brief owns goals and the session rule pack; the tabs show its state. */
+  private syncBriefToTabs(): void {
+    const doc = this.persisted.doc;
+    if (!doc) return;
+    this.persisted.goals = doc.brief.goals.map((goal) => ({ ...goal }));
+    this.persisted.rulePacks = withBriefPacks(this.persisted.rulePacks, doc.brief);
+  }
+
+  private briefView(): BriefView | null {
+    const doc = this.persisted.doc;
+    if (!doc) return null;
+    return {
+      title: doc.brief.title,
+      summary: doc.brief.summary,
+      goals: doc.brief.goals.length,
+      rules: doc.brief.rules.length,
+      constraints: doc.brief.constraints.map((rule) => ({
+        id: rule.id,
+        text: rule.text,
+        kind: rule.kind,
+        pinned: rule.pinned,
+      })),
+      scope: [...doc.brief.scope],
+      checks: { ...doc.brief.checks },
+      revision: doc.brief.revision,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+      history: doc.history
+        .slice(-6)
+        .reverse()
+        .map((entry) => ({ revision: entry.revision, at: entry.at, mode: entry.mode, summary: entry.summary })),
+      canUndo: doc.snapshots.length > 0,
+    };
+  }
+
+  private briefPlanView(): BriefPlanView | null {
+    const pending = this.pendingBrief;
+    if (!pending) return null;
+    const plan = pending.plan;
+    return {
+      mode: pending.mode,
+      source: pending.source,
+      steps: pending.steps,
+      changes: plan.changes.map((change) => ({
+        section: change.section,
+        action: change.action,
+        status: change.status,
+        text: change.text,
+        ...(change.reason ? { reason: change.reason } : {}),
+      })),
+      counts: plan.counts,
+      notes: pending.notes,
+      description: pending.description,
+      hasReview: plan.changes.some((change) => change.status === "review"),
+    };
+  }
+
   /** Goals are saved exactly what the form shows: text plus witness. */
   async saveGoals(goals: Goal[]): Promise<void> {
     this.persisted.goals = (Array.isArray(goals) ? goals : [])
@@ -308,12 +662,49 @@ export class TridotController {
         text: goal.text.trim(),
         witness: typeof goal.witness === "string" ? goal.witness.trim() : "",
       }));
+    // Editing the goals in the sidebar is an explicit change: the brief follows
+    // it, and the previous version stays in the undo stack.
+    const doc = this.persisted.doc;
+    if (doc) {
+      this.persisted.doc = reviseSessionDoc(
+        doc,
+        { ...doc.brief, goals: this.persisted.goals.map((goal) => ({ ...goal })), revision: doc.brief.revision + 1 },
+        {
+          mode: "update",
+          description: "goals edited in the sidebar",
+          summary: `${this.persisted.goals.length} goal(s) saved from the Goals tab`,
+          changes: this.persisted.goals.map((goal) => `goal: ${goal.text}`),
+          kept: 0,
+        },
+      );
+    }
     await this.persist();
     this.refresh();
   }
 
   async saveRules(packs: RulePack[]): Promise<void> {
     this.persisted.rulePacks = Array.isArray(packs) ? packs : [];
+    // Only the session's own pack is mirrored into the brief; packs the
+    // developer added by hand stay theirs alone.
+    const doc = this.persisted.doc;
+    const session = this.persisted.rulePacks.find((pack) => pack.id === SESSION_PACK_ID);
+    if (doc && session) {
+      this.persisted.doc = reviseSessionDoc(
+        doc,
+        {
+          ...doc.brief,
+          rules: session.rules.filter((rule) => rule.severity !== "off").map((rule) => ({ ...rule })),
+          revision: doc.brief.revision + 1,
+        },
+        {
+          mode: "update",
+          description: "rules edited in the sidebar",
+          summary: `${session.rules.length} rule(s) saved from the Rules tab`,
+          changes: session.rules.map((rule) => `rule [${rule.severity}]: ${rule.text}`),
+          kept: 0,
+        },
+      );
+    }
     await this.persist();
     this.refresh();
   }
@@ -431,6 +822,16 @@ export class TridotController {
       blockedReason: this.blockedReason,
       budget: { spent: this.session?.spent ?? 0, total: this.session?.budget ?? this.budget() },
       error: null,
+      profile: this.profile
+        ? {
+            name: this.profile.name,
+            correctnessCommand: this.profileCommands.correctness || this.profile.correctnessCommand,
+            witnessCommand: this.profileCommands.witness || this.profile.witnessCommand,
+          }
+        : null,
+      brief: this.briefView(),
+      briefPlan: this.briefPlanView(),
+      briefBusy: this.briefBusy,
     });
   }
 
@@ -508,7 +909,7 @@ export class TridotController {
   private async persist(): Promise<void> {
     this.persisted = {
       ...this.persisted,
-      schema: 1,
+      schema: 2,
       session: this.session,
       elements: this.engineElements(),
       evidence: this.engine.store.all(),
@@ -552,6 +953,19 @@ export class TridotController {
       case "raiseSkill":
         await this.raiseSkill(message.skill, message.level);
         return;
+      case "composeBrief":
+        await this.composeBrief(message.description, message.mode);
+        return;
+      case "applyBrief":
+        await this.applyBrief(message.includeReview === true);
+        return;
+      case "discardBrief":
+        this.pendingBrief = null;
+        this.refresh();
+        return;
+      case "undoBrief":
+        await this.undoBrief();
+        return;
       case "command":
         return this.runCommand(message.command);
       default:
@@ -587,6 +1001,27 @@ export class TridotController {
         return this.refresh();
     }
   }
+}
+
+/** Settings keep extra headers as JSON text; the client wants an object. */
+function parseHeaders(value: unknown): Record<string, string> {
+  const json = normalizeHeaders(value);
+  if (!json) return {};
+  try {
+    const parsed = JSON.parse(json) as Record<string, string>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function summarizePlan(plan: BriefPlan): string {
+  const parts: string[] = [];
+  if (plan.counts.added) parts.push(`added ${plan.counts.added}`);
+  if (plan.counts.review) parts.push(`${plan.counts.review} kept for review`);
+  if (plan.counts.blocked) parts.push(`${plan.counts.blocked} blocked`);
+  const kept = plan.counts.kept;
+  return parts.length ? parts.join(", ") : kept ? `${kept} item(s) already in force` : "no change";
 }
 
 function matches(glob: string, path: string): boolean {

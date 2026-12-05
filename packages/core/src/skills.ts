@@ -1,6 +1,6 @@
 import type { DotIndex } from "./types.js";
 
-export type SkillId = "S1" | "S2" | "S3" | "S4" | "S5" | "S6";
+export type SkillId = "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7";
 export type SkillLevel = "observe" | "suggest" | "apply";
 
 export const SKILL_LEVEL_ORDER: Record<SkillLevel, number> = {
@@ -69,6 +69,15 @@ export const SKILLS: readonly Skill[] = [
     minLevel: "apply",
     cost: 3,
     description: "Execute the project's own verification before calling the work done.",
+  },
+  {
+    id: "S7",
+    name: "Compose the session from your words",
+    dot: 2,
+    minLevel: "observe",
+    cost: 0,
+    description:
+      "Turn a plain-language description into goals, rules, checks and scope, and revise them mid-project without losing what is already agreed.",
   },
 ] as const;
 
