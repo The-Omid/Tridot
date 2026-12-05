@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.vsix
+coverage/
+.DS_Store
+.vscode-test/
+.tridot/tmp/

@@ -1,0 +1,108 @@
+{
+  "name": "tridot",
+  "displayName": "Tridot",
+  "description": "Developer-driven AI coding with three dots: Correctness, Context, Goal.",
+  "version": "0.1.0",
+  "publisher": "tridot",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.95.0" },
+  "categories": ["Other", "Programming Languages", "Machine Learning"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "tridot.openPanel", "title": "Tridot: Open Panel", "category": "Tridot" },
+      { "command": "tridot.startSession", "title": "Tridot: Start Session", "category": "Tridot" },
+      { "command": "tridot.closeSession", "title": "Tridot: Close Session", "category": "Tridot" },
+      { "command": "tridot.propose", "title": "Tridot: Propose for This File", "category": "Tridot" },
+      { "command": "tridot.acceptProposal", "title": "Tridot: Accept Proposal", "category": "Tridot" },
+      { "command": "tridot.rejectProposal", "title": "Tridot: Reject Proposal", "category": "Tridot" },
+      { "command": "tridot.revertFile", "title": "Tridot: Revert Last Change", "category": "Tridot" },
+      { "command": "tridot.editGoals", "title": "Tridot: Edit Goals", "category": "Tridot" },
+      { "command": "tridot.editRules", "title": "Tridot: Edit Rule Packs", "category": "Tridot" },
+      { "command": "tridot.raiseSkill", "title": "Tridot: Raise a Skill Level", "category": "Tridot" },
+      { "command": "tridot.probeProvider", "title": "Tridot: Probe Model Endpoint", "category": "Tridot" },
+      { "command": "tridot.showTrail", "title": "Tridot: Show Trail", "category": "Tridot" },
+      { "command": "tridot.setApiKey", "title": "Tridot: Set API Key", "category": "Tridot" }
+    ],
+    "configuration": {
+      "title": "Tridot",
+      "properties": {
+        "tridot.provider.baseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "Base URL of any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, LM Studio, Azure gateway)."
+        },
+        "tridot.provider.model": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "Default model id."
+        },
+        "tridot.provider.tiers": {
+          "type": "object",
+          "default": {
+            "fast": "gpt-4o-mini",
+            "balanced": "gpt-4o",
+            "deep": "o3"
+          },
+          "description": "Model per routing tier. The router picks a tier by prompt size, tools and complexity."
+        },
+        "tridot.provider.extraHeaders": {
+          "type": "object",
+          "default": {},
+          "description": "Extra HTTP headers for gateways that require them (e.g. HTTP-Referer for OpenRouter)."
+        },
+        "tridot.session.budget": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Ghost-step budget per session."
+        },
+        "tridot.dots.decayMinutes": {
+          "type": "number",
+          "default": 10,
+          "description": "Minutes before a passing dot goes stale and must be re-proven."
+        },
+        "tridot.checks.correctness": {
+          "type": "string",
+          "default": "",
+          "description": "Shell command that proves the file runs (e.g. npm test -- --run). Required for the Correctness dot."
+        },
+        "tridot.checks.witness": {
+          "type": "string",
+          "default": "",
+          "description": "Shell command that runs the goal's witness example. Required for the Goal dot."
+        },
+        "tridot.context.budgetChars": {
+          "type": "number",
+          "default": 12000,
+          "description": "Characters of retrieved context sent to the model per proposal."
+        },
+        "tridot.presence.idleSeconds": {
+          "type": "number",
+          "default": 60,
+          "description": "Seconds without editor activity before Tridot considers you resting and stops proposing."
+        }
+      }
+    },
+    "menus": {
+      "editor/title": [
+        { "command": "tridot.propose", "group": "navigation", "when": "editorLangId =~ /typescript|javascript|python|go/" }
+      ]
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@tridot/agent": "workspace:*",
+    "@tridot/context": "workspace:*",
+    "@tridot/core": "workspace:*",
+    "@tridot/provider": "workspace:*",
+    "@tridot/verify": "workspace:*"
+  }
+}

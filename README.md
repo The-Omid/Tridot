@@ -78,3 +78,25 @@ A tracking system makes it possible to follow the development process.
 #### Project Status
 
 The idea and nature of Tridot are still under research and development (R&D) and may change in the future.
+
+## The implementation in this repo
+
+The prototype files above are the idea. Next to them is a working TypeScript implementation:
+
+- `packages/core` — the three dots, evidence, session budget and presence gate, skills S1–S6, rule packs, goals, trail.
+- `packages/provider` — one OpenAI-compatible client (any custom base URL): streaming, tool calls, retries, capability probe, tier routing, cost meter.
+- `packages/context` — symbol chunks, import graph, BM25 + local vector hybrid retrieval, budgeted context packs.
+- `packages/verify` — vm sandbox, mock registry, contract checks, mutation runner, seeded fuzzer.
+- `packages/agent` — the proposal-only loop: reads and proposes, never writes; repairs are capped; a dot goes green only with cited evidence.
+- `apps/extension` — the VS Code extension: activation, status bar, commands, `.tridot/` state, SecretStorage key, presence tracking, and one webview with session, results, goals, rules, trail and settings surfaces.
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build      # bundles apps/extension into dist/extension.js
+```
+
+To run it, open `apps/extension` in VS Code and press F5. Set `tridot.provider.baseUrl` and `tridot.provider.model` for your gateway, run **Tridot: Set API Key**, then **Tridot: Open Panel**. The Correctness dot needs `tridot.checks.correctness` and the Goal dot needs `tridot.checks.witness`; without them those dots stay red on purpose.
+
+Not verified: loading the extension in a real VS Code window — the activation tests use a mocked `vscode` module.
